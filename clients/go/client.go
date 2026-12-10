@@ -566,6 +566,10 @@ type requestResult struct {
 }
 
 // Request 发送 request 并等待 response；timeout 可选，缺省或 <=0 时使用默认 5s。
+//
+// 返回原始 *Response，不处理业务错误码：调用方需自行检查 resp.Error()。
+// 仅当该 RouteID 已通过 RespRegister 声明响应类型时，才会把 Result.data
+// 自动解码到 resp.Object；需要按次解码时使用 RequestDecode。
 func (c *Client) Request(ctx context.Context, routeID uint16, req any, timeout ...time.Duration) (*Response, error) {
 	wait := DefaultRequestTimeout
 	if len(timeout) > 0 && timeout[0] > 0 {
@@ -624,6 +628,8 @@ func (c *Client) Request(ctx context.Context, routeID uint16, req any, timeout .
 }
 
 // RequestDecode 发送请求并把 Result.data 解码到 out；服务端 code!=0 时返回 *APIError。
+//
+// 与 Request 的分工：无需 RespRegister，按调用方提供的 out 解码，并自动处理业务错误码。
 func (c *Client) RequestDecode(ctx context.Context, routeID uint16, req any, timeout time.Duration, out any) error {
 	resp, err := c.Request(ctx, routeID, req, timeout)
 	if err != nil {
@@ -711,7 +717,7 @@ func (c *Client) ReqRegister(req ws.Message, handler Handler) error {
 }
 
 // RespRegister 注册我端发出 request 后对端 response 的消息体类型。
-// 注册后，Request 会按该类型自动解码响应并写入 Response.Object。
+// 注册后，Request 会按该类型自动解码响应并写入 Response.Object；不做业务错误码判断。
 func (c *Client) RespRegister(resp ws.Message) error {
 	if resp == nil {
 		return errors.New("ws client: register nil response message")
