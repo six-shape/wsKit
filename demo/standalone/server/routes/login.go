@@ -3,8 +3,6 @@ package routes
 
 import "wsKit"
 
-// RouteLogin 登录路由；框架保留 <1000，业务 RouteID 从 1000 起。
-const RouteLogin uint16 = 1001
 
 // LoginReq 登录请求。
 type LoginReq struct {
