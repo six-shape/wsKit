@@ -3,10 +3,12 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	"wsKit"
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
@@ -288,25 +290,77 @@ func TestPublishTargetUnknownChannel(t *testing.T) {
 	}
 }
 
+// broadcastNotice 用于验证分布式广播原型注册与本地投递。
+type broadcastNotice struct {
+	Text string `json:"text"`
+}
+
+func (broadcastNotice) RouteID() uint16      { return 4001 }
+func (broadcastNotice) Instance() ws.Message { return &broadcastNotice{} }
+
 func TestLocalBroadcaster(t *testing.T) {
 	srv, ts := startServer(t, testConfig())
 	c1 := dialWS(t, ts, "")
 	waitSessions(t, srv, 1)
-
-	b := NewLocalBroadcaster(srv)
-	msg := &protocol.Message{
-		Header:  protocol.Header{Flags: protocol.Flags{MsgType: protocol.MsgTypeNotify, Format: protocol.FormatJSON}, RouteID: 4001, Seq: 1},
-		Payload: []byte(`{"x":1}`),
+	if err := srv.Sessions()[0].BindUID("local-u1"); err != nil {
+		t.Fatal(err)
 	}
-	if err := b.Publish(Target{Kind: TargetGlobal}, msg); err != nil {
+	srv.BroadcastRegister(broadcastNotice{})
+
+	msg, err := NewBroadcast(Target{Kind: TargetGlobal}, 4001, broadcastNotice{Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := NewLocalBroadcaster(srv).Publish(context.Background(), msg); err != nil {
 		t.Fatal(err)
 	}
 	m, err := readWithTimeout(c1, protocol.WireBinary, 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.RouteID != 4001 {
-		t.Fatalf("route = %d", m.RouteID)
+	var got broadcastNotice
+	if err := protocol.UnmarshalPayload(protocol.FormatJSON, m.Payload, &got); err != nil || got.Text != "hi" {
+		t.Fatalf("payload = %+v, err = %v", got, err)
+	}
+}
+
+// fakeSubBroadcaster 模拟分布式广播订阅器，仅记录订阅回调。
+type fakeSubBroadcaster struct {
+	handler func(Broadcast)
+}
+
+func (f *fakeSubBroadcaster) Publish(context.Context, Broadcast) error { return nil }
+func (f *fakeSubBroadcaster) Subscribe(handler func(Broadcast))        { f.handler = handler }
+func (f *fakeSubBroadcaster) Close() error                             { return nil }
+
+// WithBroadcaster：Server 自动订阅，收到业务 JSON 后解码并按本地 format 下发。
+func TestWithBroadcasterDispatch(t *testing.T) {
+	fb := &fakeSubBroadcaster{}
+	cfg := testConfig()
+	cfg.Broadcaster = fb
+	srv, ts := startServer(t, cfg)
+	c1 := dialWS(t, ts, "")
+	waitSessions(t, srv, 1)
+	if err := srv.Sessions()[0].BindUID("sub-u1"); err != nil {
+		t.Fatal(err)
+	}
+	if fb.handler == nil {
+		t.Fatal("server did not subscribe broadcaster")
+	}
+	srv.BroadcastRegister(broadcastNotice{})
+
+	fb.handler(Broadcast{
+		Target:  Target{Kind: TargetUID, Value: "sub-u1"},
+		RouteID: 4001,
+		Payload: json.RawMessage(`{"text":"push"}`),
+	})
+	m, err := readWithTimeout(c1, protocol.WireBinary, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got broadcastNotice
+	if err := protocol.UnmarshalPayload(protocol.FormatJSON, m.Payload, &got); err != nil || got.Text != "push" {
+		t.Fatalf("payload = %+v, err = %v", got, err)
 	}
 }
 

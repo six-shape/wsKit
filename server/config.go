@@ -79,6 +79,11 @@ type Config struct {
 	// 广播
 	Broadcast BroadcastConfig
 
+	// Broadcaster 分布式广播订阅器；nil 表示只做本地广播。
+	// 注入后 Server 自动订阅，收到业务广播按 BroadcastRegister 解码并本地投递；
+	// 触发广播由业务逻辑调用 Broadcaster.Publish 完成。
+	Broadcaster Broadcaster
+
 	// 指标/日志
 	Metrics Metrics // 指标上报，未注入时使用 NoopMetrics
 	Logger  Logger  // 日志实现，未注入时丢弃日志

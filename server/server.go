@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,8 @@ import (
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // Server 是零 go-zero 依赖的 WS 服务端，支持 ListenAndServe 与 ServeHTTP 两种入口。
@@ -41,7 +44,9 @@ type Server struct {
 	reqSeq     atomic.Uint32 // 服务端反向请求序号
 	pendingReq sync.Map      // seq -> *pendingResponse，等待客户端响应
 
-	respFactories sync.Map // routeID -> func() ws.Message，声明我端请求的响应类型
+	respFactories      sync.Map    // routeID -> func() ws.Message，声明我端请求的响应类型
+	broadcastFactories sync.Map    // routeID -> func() ws.Message，声明分布式广播的业务体原型
+	broadcaster        Broadcaster // 分布式广播订阅器，由 WithBroadcaster 注入；nil 表示仅本地
 }
 
 // hooks 连接生命周期钩子；通过 SetOnXxx 注册，须在启动前完成，均允许为 nil。
@@ -84,6 +89,14 @@ func New(opts ...Option) *Server {
 		channels: newChannelStore(),
 	}
 	s.dispatcher = newDispatcher(cfg)
+
+	// 分布式广播：只注入订阅器，收到业务广播后按 BroadcastRegister 解码并本地投递。
+	// 触发广播由业务逻辑调用 Broadcaster.Publish 完成，Server 不自动发布。
+	if cfg.Broadcaster != nil {
+		s.broadcaster = cfg.Broadcaster
+		s.broadcaster.Subscribe(s.handleBroadcast)
+	}
+
 	s.upgrader = websocket.Upgrader{
 		ReadBufferSize:    cfg.ReadBufferSize,
 		WriteBufferSize:   cfg.WriteBufferSize,
@@ -202,6 +215,21 @@ func (s *Server) RespRegister(resp ws.Message) {
 		panic(fmt.Sprintf("ws: route %d response instance is nil", resp.RouteID()))
 	}
 	s.respFactories.Store(resp.RouteID(), func() ws.Message { return resp.Instance() })
+}
+
+// BroadcastRegister 注册分布式广播的业务体原型。
+// 注册后，订阅到的该 RouteID 广播会按原型解码，再经本地 Broadcast* 编码下发；
+// 未注册的 RouteID 只记录告警并丢弃。非法或重复注册直接 panic。
+func (s *Server) BroadcastRegister(msg ws.Message) {
+	if msg == nil {
+		panic("ws: register nil broadcast message")
+	}
+	if msg.Instance() == nil {
+		panic(fmt.Sprintf("ws: route %d broadcast instance is nil", msg.RouteID()))
+	}
+	if _, loaded := s.broadcastFactories.LoadOrStore(msg.RouteID(), func() ws.Message { return msg.Instance() }); loaded {
+		panic(fmt.Sprintf("ws: broadcast route %d already registered", msg.RouteID()))
+	}
 }
 
 // Count 返回当前连接数。
@@ -660,6 +688,58 @@ func (s *Server) BroadcastFilter(fn func(*Session) bool, routeID uint16, v any) 
 	return s.broadcastObject(Target{Kind: TargetGlobal}, routeID, v, out)
 }
 
+// BroadcastTarget 按 Target 本地广播业务对象，供分布式广播消费者使用。
+func (s *Server) BroadcastTarget(target Target, routeID uint16, v any) (int, error) {
+	if target.Kind == TargetSession {
+		sess, ok := s.Session(target.Value)
+		if !ok || target.excluded(sess) {
+			return 0, nil
+		}
+		ok, err := s.Notify(target.Value, routeID, v)
+		if err != nil || !ok {
+			return 0, err
+		}
+		return 1, nil
+	}
+	sessions := s.sessionsForTarget(target)
+	if sessions == nil {
+		return 0, nil
+	}
+	return s.broadcastObject(target, routeID, v, sessions)
+}
+
+// handleBroadcast 处理订阅到的分布式业务广播：按注册原型解码业务体后本地投递。
+func (s *Server) handleBroadcast(msg Broadcast) {
+	factory, ok := s.broadcastFactories.Load(msg.RouteID)
+	if !ok {
+		s.logger().Warnf("ws broadcast route %d not registered", msg.RouteID)
+		return
+	}
+	obj := factory.(func() ws.Message)().Instance()
+	if obj == nil {
+		s.logger().Warnf("ws broadcast route %d instance is nil", msg.RouteID)
+		return
+	}
+	if err := unmarshalBroadcastPayload(msg.Payload, obj); err != nil {
+		s.logger().Warnf("ws broadcast route %d decode: %v", msg.RouteID, err)
+		return
+	}
+	if _, err := s.BroadcastTarget(msg.Target, msg.RouteID, obj); err != nil {
+		s.logger().Warnf("ws broadcast route %d deliver: %v", msg.RouteID, err)
+	}
+}
+
+// unmarshalBroadcastPayload 解析业务 JSON：protobuf 消息用 protojson，其余用 encoding/json。
+func unmarshalBroadcastPayload(data []byte, v any) error {
+	if len(data) == 0 {
+		return nil
+	}
+	if pm, ok := v.(proto.Message); ok {
+		return protojson.Unmarshal(data, pm)
+	}
+	return json.Unmarshal(data, v)
+}
+
 // broadcastObject 先跳过未登录连接、应用排除条件，再按会话 format 分组编码。
 func (s *Server) broadcastObject(target Target, routeID uint16, v any, sessions []*Session) (int, error) {
 	sessions = target.filter(sessions)
@@ -709,17 +789,26 @@ func (s *Server) PublishTarget(target Target, msg *protocol.Message) int {
 	}
 
 	var sessions []*Session
+	sessions = s.sessionsForTarget(target)
+	if sessions == nil {
+		return 0
+	}
+	return s.broadcastSessions(target.filter(sessions), routeID, format, payload)
+}
+
+// sessionsForTarget 返回 Target 对应的本地会话快照；未知目标返回 nil。
+func (s *Server) sessionsForTarget(target Target) []*Session {
 	switch target.Kind {
 	case TargetGlobal:
-		sessions = s.registry.all()
+		return s.registry.all()
 	case TargetChannel:
 		c, ok := s.channels.get(target.Value)
 		if !ok {
-			return 0
+			return nil
 		}
-		sessions = c.snapshotMembers()
+		return c.snapshotMembers()
 	case TargetUID:
-		sessions = s.registry.byUID(target.Value)
+		return s.registry.byUID(target.Value)
 	case TargetTier:
 		all := s.registry.all()
 		out := all[:0]
@@ -728,7 +817,7 @@ func (s *Server) PublishTarget(target Target, msg *protocol.Message) int {
 				out = append(out, sess)
 			}
 		}
-		sessions = out
+		return out
 	case TargetShard:
 		shard, total := parseShard(target.Value)
 		if total <= 0 {
@@ -741,11 +830,9 @@ func (s *Server) PublishTarget(target Target, msg *protocol.Message) int {
 				out = append(out, sess)
 			}
 		}
-		sessions = out
-	default:
-		return 0
+		return out
 	}
-	return s.broadcastSessions(target.filter(sessions), routeID, format, payload)
+	return nil
 }
 
 // broadcastSessions 按配置批量、并发、限速投递，返回成功入队数量。

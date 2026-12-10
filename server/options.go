@@ -145,6 +145,15 @@ func WithBroadcast(cfg BroadcastConfig) Option {
 	return func(c *Config) { c.Broadcast = cfg }
 }
 
+// WithBroadcaster 设置分布式广播订阅器（如 server/broadcast/redis 实现）。
+// Server 启动时自动订阅：收到业务广播后按 BroadcastRegister 注册的原型解码，
+// 再经本地 Broadcast* 按各会话 format 编码下发。
+//
+// 触发广播不经过 Server：由业务逻辑调用 Broadcaster.Publish 发布业务 JSON。
+func WithBroadcaster(b Broadcaster) Option {
+	return func(c *Config) { c.Broadcaster = b }
+}
+
 // WithMetrics 设置指标实现。
 func WithMetrics(m Metrics) Option {
 	return func(c *Config) { c.Metrics = m }

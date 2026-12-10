@@ -105,34 +105,46 @@ srv.BroadcastFilter(func(s *server.Session) bool {               // 自定义过
 
 ### 跨节点广播（Redis）
 
+广播触发放在业务逻辑侧：业务只发布**业务 JSON**（`server.Broadcast`），不需要知道各 WS 网关的 payload format。
+WS 网关订阅后按 `BroadcastRegister` 注册的原型解码，再按本机会话 format 编码并本地投递。
+
 ```go
 import (
 	redisbcast "wsKit/server/broadcast/redis"
-	"wsKit/protocol"
+	"wsKit/server"
 )
 
-b, err := redisbcast.New(redisbcast.Options{
-	Addr:          "127.0.0.1:6379",
-	ChannelPrefix: "ws",
-	NodeID:        "node-1",          // 为空自动生成
-	Fallback:      server.NewLocalBroadcaster(srv), // Redis 不可用时降级
-})
+// 业务逻辑（任意进程）：触发广播
+pub, err := redisbcast.New(redisbcast.Options{Addr: "127.0.0.1:6379", NodeID: "game-1"})
 if err != nil {
 	log.Fatal(err)
 }
-defer b.Close()
+defer pub.Close()
 
-// 收到集群内消息后投递到本机连接
-b.Subscribe(func(t server.Target, msg *protocol.Message) {
-	srv.PublishTarget(t, msg)
-})
+msg, err := server.NewBroadcast(
+	server.Target{Kind: server.TargetChannel, Value: "room-1"},
+	2001,
+	&Notice{Text: "hello"}, // protobuf 用 protojson，其余用 encoding/json
+)
+if err != nil {
+	log.Fatal(err)
+}
+_ = pub.Publish(ctx, msg)
 
-// 发布到指定目标（NodeID 非空时只投递到该节点）
-_ = b.Publish(server.Target{
-	Kind:  server.TargetChannel,
-	Value: "room-1",
-}, msg) // msg 为已编码的 *protocol.Message
+// WS 网关：订阅并本地分发
+sub, err := redisbcast.New(redisbcast.Options{Addr: "127.0.0.1:6379", NodeID: "ws-node-1"})
+if err != nil {
+	log.Fatal(err)
+}
+defer sub.Close()
+srv := server.New(server.WithBroadcaster(sub))
+srv.BroadcastRegister(&Notice{}) // 声明 RouteID 2001 的业务体原型
 ```
+
+- 触发广播不经过 `srv.Broadcast*`；`Server` 只在注入 `WithBroadcaster` 时订阅。
+- 网关收到后按 `Target.Kind` 本地分发：Global/Channel/UID/Tier/Shard/Session 分别对应 `Broadcast*` / `Notify`。
+- 未通过 `BroadcastRegister` 注册的 RouteID 会记录告警并丢弃。
+- Redis 发布失败时回调 `OnError`；可配置 `Options.Fallback`（通常为 `server.NewLocalBroadcaster(srv)`）降级本地。
 
 广播目标类型：`TargetGlobal` / `TargetChannel` / `TargetUID` / `TargetTier` / `TargetSession` / `TargetShard`，支持 `ExcludeUID` / `ExcludeSessionID` 排除发起者。
 

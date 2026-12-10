@@ -2,11 +2,11 @@ package redis
 
 import (
 	"context"
+	"encoding/json"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"wsKit/protocol"
 	wsserver "wsKit/server"
 
 	"github.com/alicebob/miniredis/v2"
@@ -27,37 +27,47 @@ func TestRedisBroadcastCrossNodeAndDedup(t *testing.T) {
 	}
 	defer b.Close()
 
-	got := make(chan wsserver.Target, 4)
-	b.Subscribe(func(target wsserver.Target, msg *protocol.Message) {
-		got <- target
+	got := make(chan wsserver.Broadcast, 4)
+	b.Subscribe(func(msg wsserver.Broadcast) {
+		got <- msg
 	})
 	time.Sleep(200 * time.Millisecond) // 等待 PSubscribe 生效
 
-	msg := &protocol.Message{
-		Header:  protocol.Header{Flags: protocol.Flags{MsgType: protocol.MsgTypeNotify, Format: protocol.FormatJSON}, RouteID: 2001},
-		Payload: []byte(`{"event":"broadcast"}`),
+	msg, err := wsserver.NewBroadcast(
+		wsserver.Target{Kind: wsserver.TargetUID, Value: "u1"},
+		2001,
+		map[string]string{"text": "hello"},
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := a.Publish(wsserver.Target{Kind: wsserver.TargetUID, Value: "u1"}, msg); err != nil {
+	if err := a.Publish(context.Background(), msg); err != nil {
 		t.Fatal(err)
 	}
 
 	select {
-	case target := <-got:
-		if target.Kind != wsserver.TargetUID || target.Value != "u1" {
-			t.Fatalf("target = %+v", target)
+	case received := <-got:
+		if received.Target.Kind != wsserver.TargetUID || received.Target.Value != "u1" {
+			t.Fatalf("target = %+v", received.Target)
+		}
+		if received.RouteID != 2001 || string(received.Payload) != `{"text":"hello"}` {
+			t.Fatalf("route = %d payload = %s", received.RouteID, received.Payload)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("cross-node broadcast not received (miniredis pubsub?)")
 	}
 
-	// 发布节点自身也应收到一次：不再按 NodeID 忽略自己，
-	// 由 Redis 回环统一投递，避免同节点用户漏发。
+	// 发布节点自身也应收到一次（Redis 回环统一投递），且订阅端按 MsgID 去重。
 	var selfCount atomic.Int32
-	a.Subscribe(func(target wsserver.Target, msg *protocol.Message) {
+	a.Subscribe(func(wsserver.Broadcast) {
 		selfCount.Add(1)
 	})
 	time.Sleep(100 * time.Millisecond)
-	if err := a.Publish(wsserver.Target{Kind: wsserver.TargetSession, Value: "s1"}, msg); err != nil {
+	if err := a.Publish(context.Background(), wsserver.Broadcast{
+		Target:  wsserver.Target{Kind: wsserver.TargetSession, Value: "s1"},
+		RouteID: 2002,
+		Payload: json.RawMessage(`{"x":1}`),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
@@ -84,10 +94,10 @@ func TestRedisDirectedNodePublish(t *testing.T) {
 	}
 	defer other.Close()
 
-	got := make(chan wsserver.Target, 2)
-	otherGot := make(chan wsserver.Target, 2)
-	target.Subscribe(func(tg wsserver.Target, _ *protocol.Message) { got <- tg })
-	other.Subscribe(func(tg wsserver.Target, _ *protocol.Message) { otherGot <- tg })
+	got := make(chan wsserver.Broadcast, 2)
+	otherGot := make(chan wsserver.Broadcast, 2)
+	target.Subscribe(func(msg wsserver.Broadcast) { got <- msg })
+	other.Subscribe(func(msg wsserver.Broadcast) { otherGot <- msg })
 	time.Sleep(200 * time.Millisecond)
 
 	pub, err := New(Options{Addr: mr.Addr(), ChannelPrefix: "wsd", NodeID: "biz"})
@@ -96,31 +106,31 @@ func TestRedisDirectedNodePublish(t *testing.T) {
 	}
 	defer pub.Close()
 
-	msg := &protocol.Message{
-		Header:  protocol.Header{Flags: protocol.Flags{MsgType: protocol.MsgTypeNotify, Format: protocol.FormatJSON}, RouteID: 2002},
-		Payload: []byte(`{"x":1}`),
-	}
-	if err := pub.Publish(wsserver.Target{
-		Kind: wsserver.TargetUID, Value: "u9", NodeID: "node-b", ExcludeUID: "u1",
-	}, msg); err != nil {
+	if err := pub.Publish(context.Background(), wsserver.Broadcast{
+		Target: wsserver.Target{
+			Kind: wsserver.TargetUID, Value: "u9", NodeID: "node-b", ExcludeUID: "u1",
+		},
+		RouteID: 2003,
+		Payload: json.RawMessage(`{"x":1}`),
+	}); err != nil {
 		t.Fatal(err)
 	}
 
 	select {
-	case tg := <-got:
-		if tg.NodeID != "node-b" || tg.Kind != wsserver.TargetUID || tg.Value != "u9" {
-			t.Fatalf("target = %+v", tg)
+	case msg := <-got:
+		if msg.Target.NodeID != "node-b" || msg.Target.Kind != wsserver.TargetUID || msg.Target.Value != "u9" {
+			t.Fatalf("target = %+v", msg.Target)
 		}
-		if tg.ExcludeUID != "u1" {
-			t.Fatalf("excludeUid lost in envelope: %+v", tg)
+		if msg.Target.ExcludeUID != "u1" {
+			t.Fatalf("excludeUid lost in envelope: %+v", msg.Target)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("target node did not receive directed message")
 	}
 
 	select {
-	case tg := <-otherGot:
-		t.Fatalf("non-target node received directed message: %+v", tg)
+	case msg := <-otherGot:
+		t.Fatalf("non-target node received directed message: %+v", msg)
 	case <-time.After(500 * time.Millisecond):
 	}
 }
@@ -128,9 +138,9 @@ func TestRedisDirectedNodePublish(t *testing.T) {
 func TestRedisDedupSameMessageID(t *testing.T) {
 	b := &Broadcaster{nodeID: "node-b", seen: make(map[string]time.Time)}
 	var calls atomic.Int32
-	b.handler = func(wsserver.Target, *protocol.Message) { calls.Add(1) }
+	b.handler = func(wsserver.Broadcast) { calls.Add(1) }
 
-	payload := []byte(`{"nodeId":"node-a","msgId":"m-1","target":{"kind":5,"value":"0/2"},"message":{"msgType":2,"format":0,"routeId":2001,"seq":1,"payload":"e30="}}`)
+	payload := []byte(`{"msgId":"m-1","target":{"kind":5,"value":"0/2"},"routeId":2001,"payload":{"x":1}}`)
 	b.handlePayload(payload)
 	b.handlePayload(payload)
 	if calls.Load() != 1 {
@@ -140,12 +150,9 @@ func TestRedisDedupSameMessageID(t *testing.T) {
 
 type fakeBroadcaster struct{ n atomic.Int32 }
 
-func (f *fakeBroadcaster) Publish(wsserver.Target, *protocol.Message) error {
-	f.n.Add(1)
-	return nil
-}
-func (f *fakeBroadcaster) Subscribe(func(wsserver.Target, *protocol.Message)) {}
-func (f *fakeBroadcaster) Close() error                                       { return nil }
+func (f *fakeBroadcaster) Publish(context.Context, wsserver.Broadcast) error { f.n.Add(1); return nil }
+func (f *fakeBroadcaster) Subscribe(func(wsserver.Broadcast))                {}
+func (f *fakeBroadcaster) Close() error                                      { return nil }
 
 func TestRedisPublishFallbackOnError(t *testing.T) {
 	fb := &fakeBroadcaster{}
@@ -159,8 +166,10 @@ func TestRedisPublishFallbackOnError(t *testing.T) {
 	}
 	defer b.Close()
 
-	err := b.Publish(wsserver.Target{Kind: wsserver.TargetGlobal}, &protocol.Message{
-		Header: protocol.Header{Flags: protocol.Flags{MsgType: protocol.MsgTypeNotify}},
+	err := b.Publish(context.Background(), wsserver.Broadcast{
+		Target:  wsserver.Target{Kind: wsserver.TargetGlobal},
+		RouteID: 2001,
+		Payload: json.RawMessage(`{"x":1}`),
 	})
 	if err != nil {
 		t.Fatalf("fallback should succeed, err = %v", err)

@@ -1,4 +1,8 @@
-// Package redis 提供基于 Redis Pub/Sub 的跨进程广播实现。
+// Package redis 基于 Redis Pub/Sub 实现跨节点业务广播。
+//
+// 传输内容是业务语义的 JSON（server.Broadcast），不含 WS 帧编码：
+// 触发方（可以是任意业务进程）不需要知道各 WS 网关的 payload format；
+// 网关订阅后按 BroadcastRegister 的原型解码，再按本机会话 format 编码并本地广播。
 package redis
 
 import (
@@ -11,26 +15,25 @@ import (
 	"sync/atomic"
 	"time"
 
-	"wsKit/protocol"
-	wsserver "wsKit/server"
+	"wsKit/server"
 
 	goredis "github.com/redis/go-redis/v9"
 )
 
 // Options Redis 广播配置。
 type Options struct {
-	Addr          string
-	Password      string
-	DB            int
-	ChannelPrefix string // 默认 ws
-	NodeID        string // 默认自动生成
-	// Fallback Redis 不可用时的降级广播器（通常为 local 实现）。
-	Fallback wsserver.Broadcaster
-	OnError  func(error)
+	Addr          string // Redis 地址，必填
+	Password      string // 密码
+	DB            int    // 库编号
+	ChannelPrefix string // 频道前缀，默认 ws
+	NodeID        string // 节点 ID，默认自动生成
+
+	// Fallback 发布失败时的降级广播器（通常为 server.NewLocalBroadcaster）。
+	Fallback server.Broadcaster
+	OnError  func(error) // 发布/订阅错误回调
 }
 
-// Broadcaster 基于 Redis Pub/Sub 的广播实现，消息格式：
-// {nodeId, msgId, target, message}
+// Broadcaster 基于 Redis Pub/Sub 的业务广播实现。
 type Broadcaster struct {
 	client *goredis.Client
 	opts   Options
@@ -38,7 +41,7 @@ type Broadcaster struct {
 	nodeID string
 
 	mu      sync.RWMutex
-	handler func(wsserver.Target, *protocol.Message)
+	handler func(server.Broadcast)
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -85,82 +88,30 @@ func New(opts Options) (*Broadcaster, error) {
 	}, nil
 }
 
-type targetJSON struct {
-	Kind             int    `json:"kind"`
-	Value            string `json:"value"`
-	NodeID           string `json:"nodeId,omitempty"`
-	ExcludeUID       string `json:"excludeUid,omitempty"`
-	ExcludeSessionID string `json:"excludeSessionId,omitempty"`
-}
-
-type messageJSON struct {
-	MsgType    uint8  `json:"msgType"`
-	Format     uint8  `json:"format"`
-	Codec      uint8  `json:"codec"`
-	RouteID    uint16 `json:"routeId"`
-	Seq        uint32 `json:"seq"`
-	ChunkIndex uint8  `json:"chunkIndex"`
-	ChunkTotal uint8  `json:"chunkTotal"`
-	RequestSeq uint32 `json:"requestSeq,omitempty"`
-	ChunkSize  uint32 `json:"chunkSize,omitempty"`
-	TotalSize  uint32 `json:"totalSize,omitempty"`
-	CRC32      uint32 `json:"crc32,omitempty"`
-	Payload    []byte `json:"payload,omitempty"`
-}
-
-type envelope struct {
-	NodeID  string      `json:"nodeId"`
-	MsgID   string      `json:"msgId"`
-	Target  targetJSON  `json:"target"`
-	Message messageJSON `json:"message"`
-}
-
 func (b *Broadcaster) newMsgID() string {
-	return fmt.Sprintf("%s-%d", b.nodeID, b.counter.Add(1))
+	return fmt.Sprintf("%s-%d-%d", b.nodeID, time.Now().UnixNano(), b.counter.Add(1))
 }
 
-// Publish 发布到 Redis。
-func (b *Broadcaster) Publish(target wsserver.Target, msg *protocol.Message) error {
-	if msg == nil {
-		return errors.New("ws redis broadcast: nil message")
+// Publish 发布业务广播；ctx 为 nil 时使用广播器内部上下文。
+// Redis 发布失败时回调 OnError，并在配置了 Fallback 时降级到该广播器。
+func (b *Broadcaster) Publish(ctx context.Context, msg server.Broadcast) error {
+	if ctx == nil {
+		ctx = b.ctx
 	}
-	env := envelope{
-		NodeID: b.nodeID,
-		MsgID:  b.newMsgID(),
-		Target: targetJSON{
-			Kind:             int(target.Kind),
-			Value:            target.Value,
-			NodeID:           target.NodeID,
-			ExcludeUID:       target.ExcludeUID,
-			ExcludeSessionID: target.ExcludeSessionID,
-		},
-		Message: messageJSON{
-			MsgType:    uint8(msg.Flags.MsgType),
-			Format:     uint8(msg.Flags.Format),
-			Codec:      uint8(msg.Flags.Codec),
-			RouteID:    msg.RouteID,
-			Seq:        msg.Seq,
-			ChunkIndex: msg.ChunkIndex,
-			ChunkTotal: msg.ChunkTotal,
-			RequestSeq: msg.RequestSeq,
-			ChunkSize:  msg.ChunkSize,
-			TotalSize:  msg.TotalSize,
-			CRC32:      msg.CRC32,
-			Payload:    msg.Payload,
-		},
+	if msg.MsgID == "" {
+		msg.MsgID = b.newMsgID()
 	}
-	data, err := json.Marshal(env)
+	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
 	}
-	err = b.client.Publish(b.ctx, b.channelFor(target), data).Err()
+	err = b.client.Publish(ctx, b.channelFor(msg.Target), data).Err()
 	if err == nil {
 		return nil
 	}
 	b.reportError(err)
-	// Redis 故障：降级为本地广播，不阻塞主链路
 	if b.opts.Fallback != nil {
-		if ferr := b.opts.Fallback.Publish(target, msg); ferr == nil {
+		if ferr := b.opts.Fallback.Publish(ctx, msg); ferr == nil {
 			return nil
 		} else {
 			return ferr
@@ -169,21 +120,21 @@ func (b *Broadcaster) Publish(target wsserver.Target, msg *protocol.Message) err
 	return err
 }
 
-func (b *Broadcaster) channelFor(target wsserver.Target) string {
+func (b *Broadcaster) channelFor(target server.Target) string {
 	// 定向发布：只写目标节点频道，其他节点不会收到。
 	if target.NodeID != "" {
 		return b.prefix + ":node:" + target.NodeID
 	}
 	switch target.Kind {
-	case wsserver.TargetChannel:
+	case server.TargetChannel:
 		return b.prefix + ":channel:" + target.Value
-	case wsserver.TargetUID:
+	case server.TargetUID:
 		return b.prefix + ":uid:" + target.Value
-	case wsserver.TargetTier:
+	case server.TargetTier:
 		return b.prefix + ":tier:" + target.Value
-	case wsserver.TargetSession:
+	case server.TargetSession:
 		return b.prefix + ":session:" + target.Value
-	case wsserver.TargetShard:
+	case server.TargetShard:
 		// 频道仅含分片号：ws:shard:{n}；目标值格式 "n/total"
 		shard, _ := parseShardValue(target.Value)
 		return b.prefix + ":shard:" + strconv.Itoa(shard)
@@ -193,7 +144,7 @@ func (b *Broadcaster) channelFor(target wsserver.Target) string {
 }
 
 // Subscribe 订阅所有广播频道；回调在收到消息后执行。
-func (b *Broadcaster) Subscribe(handler func(wsserver.Target, *protocol.Message)) {
+func (b *Broadcaster) Subscribe(handler func(server.Broadcast)) {
 	b.mu.Lock()
 	b.handler = handler
 	b.mu.Unlock()
@@ -210,7 +161,7 @@ func (b *Broadcaster) loop() {
 	// 显式订阅：
 	//   global      —— 全服公告，所有网关
 	//   channel:*   —— 频道/同城/房间，所有网关按本地成员过滤
-	//   node:{self} —— 定向投递（如私聊），只有目标网关收到
+	//   node:{self} —— 定向投递，只有目标网关收到
 	//   uid/tier/session/shard —— 兼容未指定 NodeID 的非定向调用
 	patterns := []string{
 		b.prefix + ":global",
@@ -230,15 +181,18 @@ func (b *Broadcaster) loop() {
 	}
 }
 
+// handlePayload 解析业务广播并回调订阅者；按 MsgID 去重。
 func (b *Broadcaster) handlePayload(data []byte) {
-	var env envelope
-	if err := json.Unmarshal(data, &env); err != nil {
+	var msg server.Broadcast
+	if err := json.Unmarshal(data, &msg); err != nil {
 		b.reportError(err)
 		return
 	}
-	// 不再忽略自己发布的消息：每条消息只发布到一个频道，
-	// 发布网关也从 Redis 回环收到一次，保证同节点用户不漏发。
-	if b.markSeen(env.MsgID) {
+	if b.markSeen(msg.MsgID) {
+		return
+	}
+	// 定向节点消息只处理本节点；订阅侧做兜底过滤。
+	if msg.Target.NodeID != "" && msg.Target.NodeID != b.nodeID {
 		return
 	}
 
@@ -248,33 +202,7 @@ func (b *Broadcaster) handlePayload(data []byte) {
 	if handler == nil {
 		return
 	}
-
-	target := wsserver.Target{
-		Kind:             wsserver.TargetKind(env.Target.Kind),
-		Value:            env.Target.Value,
-		NodeID:           env.Target.NodeID,
-		ExcludeUID:       env.Target.ExcludeUID,
-		ExcludeSessionID: env.Target.ExcludeSessionID,
-	}
-	msg := &protocol.Message{
-		Header: protocol.Header{
-			Flags: protocol.Flags{
-				MsgType: protocol.MsgType(env.Message.MsgType),
-				Format:  protocol.Format(env.Message.Format),
-				Codec:   protocol.CodecType(env.Message.Codec),
-			},
-			RouteID:    env.Message.RouteID,
-			Seq:        env.Message.Seq,
-			ChunkIndex: env.Message.ChunkIndex,
-			ChunkTotal: env.Message.ChunkTotal,
-		},
-		RequestSeq: env.Message.RequestSeq,
-		Payload:    env.Message.Payload,
-		ChunkSize:  env.Message.ChunkSize,
-		TotalSize:  env.Message.TotalSize,
-		CRC32:      env.Message.CRC32,
-	}
-	handler(target, msg)
+	handler(msg)
 }
 
 // markSeen 按 MsgID 去重，返回 true 表示重复消息。
