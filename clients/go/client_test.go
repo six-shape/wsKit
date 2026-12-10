@@ -172,17 +172,13 @@ func TestClientCustomReplyResponse(t *testing.T) {
 	}
 	defer c.Close()
 
-	if err := c.ReqRegister(clientReq{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+	c.ReqRegister(clientReq{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
 		r := req.(*clientReq)
 		return &testResp{Greeting: "hi " + r.Name}, nil
-	}); err != nil {
-		t.Fatalf("register ok route: %v", err)
-	}
-	if err := c.ReqRegister(clientErrReq{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+	})
+	c.ReqRegister(clientErrReq{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
 		return nil, errors.New("boom")
-	}); err != nil {
-		t.Fatalf("register error route: %v", err)
-	}
+	})
 
 	sessionID := waitSessionID(t, srv)
 
@@ -230,9 +226,7 @@ func TestClientRespRegister(t *testing.T) {
 	}
 	defer c.Close()
 
-	if err := c.RespRegister(clientResp{}); err != nil {
-		t.Fatalf("resp register: %v", err)
-	}
+	c.RespRegister(clientResp{})
 
 	resp, err := c.Request(ctx, 1001, &testReq{Name: "alice"})
 	if err != nil {
@@ -304,9 +298,7 @@ func TestClientRequestAutoDecodeAndCode(t *testing.T) {
 	}
 	defer c.Close()
 
-	if err := c.RespRegister(clientResp{}); err != nil {
-		t.Fatalf("resp register: %v", err)
-	}
+	c.RespRegister(clientResp{})
 
 	resp, err := c.Request(ctx, 1001, &testReq{Name: "bob"})
 	if err != nil {
@@ -327,6 +319,38 @@ func TestClientRequestAutoDecodeAndCode(t *testing.T) {
 	if apiErr := resp.Error(); apiErr == nil {
 		t.Fatal("resp.Error() = nil, want code 4001")
 	}
+}
+
+func TestClientDuplicateRegisterPanics(t *testing.T) {
+	_, addr := startWSServer(t, testServerConfig())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := dialWithOpts(ctx, wsclient.Options{URL: addr, Format: "json"})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	handler := func(ctx context.Context, c *wsclient.Client, req any) (any, error) { return nil, nil }
+	mustPanic := func(name string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Fatalf("%s: expected panic", name)
+			}
+		}()
+		fn()
+	}
+
+	mustPanic("nil req", func() { c.ReqRegister(nil, handler) })
+	mustPanic("nil handler", func() { c.ReqRegister(clientReq{}, nil) })
+
+	c.ReqRegister(clientReq{}, handler)
+	mustPanic("duplicate req", func() { c.ReqRegister(clientReq{}, handler) })
+
+	c.RespRegister(clientResp{})
+	mustPanic("duplicate resp", func() { c.RespRegister(clientResp{}) })
 }
 
 func TestClientNotify(t *testing.T) {

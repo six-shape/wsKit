@@ -19,11 +19,6 @@ message NotifyReq {
   string text = 1; // 通知内容
 }
 
-// BroadcastReq 客户端发起广播。
-message BroadcastReq {
-  string text = 1; // 广播内容
-}
-
 // BroadcastMsg 服务端广播推送体。
 message BroadcastMsg {
   string from_uid = 1; // 发起广播的 UID

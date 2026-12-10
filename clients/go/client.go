@@ -682,34 +682,40 @@ func (c *Client) RegisterRequestHandler(routeID uint16, handler RequestHandler) 
 // ReqRegister 注册服务端发来的 request/notify/广播消息体与处理器。
 // RouteID 由消息原型提供，payload 会自动解码到 req.Instance()。
 // 对 request 的返回值会回包给服务端；notify/广播的返回值忽略。
-func (c *Client) ReqRegister(req ws.Message, handler Handler) error {
+// 非法或重复注册直接 panic（启动期即暴露）。
+func (c *Client) ReqRegister(req ws.Message, handler Handler) {
 	if req == nil {
-		return errors.New("ws client: register nil request message")
+		panic("ws client: register nil request message")
 	}
 	if handler == nil {
-		return errors.New("ws client: register nil handler")
+		panic("ws client: register nil handler")
 	}
 	if req.Instance() == nil {
-		return fmt.Errorf("ws client: route %d instance is nil", req.RouteID())
+		panic(fmt.Sprintf("ws client: route %d instance is nil", req.RouteID()))
 	}
-	c.reqRoutes.Store(req.RouteID(), &clientRoute{
+	routeID := req.RouteID()
+	if _, loaded := c.reqRoutes.LoadOrStore(routeID, &clientRoute{
 		newReq:  func() any { return req.Instance() },
 		handler: handler,
-	})
-	return nil
+	}); loaded {
+		panic(fmt.Sprintf("ws client: route %d already registered", routeID))
+	}
 }
 
 // RespRegister 注册我端发出 request 后对端 response 的消息体类型。
 // 注册后，Request 会按该类型自动解码响应并写入 Response.Object；不做业务错误码判断。
-func (c *Client) RespRegister(resp ws.Message) error {
+// 非法或重复注册直接 panic（启动期即暴露）。
+func (c *Client) RespRegister(resp ws.Message) {
 	if resp == nil {
-		return errors.New("ws client: register nil response message")
+		panic("ws client: register nil response message")
 	}
 	if resp.Instance() == nil {
-		return fmt.Errorf("ws client: route %d response instance is nil", resp.RouteID())
+		panic(fmt.Sprintf("ws client: route %d response instance is nil", resp.RouteID()))
 	}
-	c.respFactories.Store(resp.RouteID(), func() ws.Message { return resp.Instance() })
-	return nil
+	routeID := resp.RouteID()
+	if _, loaded := c.respFactories.LoadOrStore(routeID, func() ws.Message { return resp.Instance() }); loaded {
+		panic(fmt.Sprintf("ws client: response route %d already registered", routeID))
+	}
 }
 
 // dispatchRequest 并发处理服务端反向请求并回包。

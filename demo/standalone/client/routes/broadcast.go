@@ -9,7 +9,7 @@ import (
 type BroadcastMsg struct{ *api.BroadcastMsg }
 
 // RouteID 实现 ws.Message。
-func (BroadcastMsg) RouteID() uint16 { return RouteBroadcastPush }
+func (BroadcastMsg) RouteID() uint16 { return ServerBroadcastAll }
 
 // Instance 返回可反序列化的新实例。
 func (BroadcastMsg) Instance() ws.Message { return &BroadcastMsg{BroadcastMsg: &api.BroadcastMsg{}} }

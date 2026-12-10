@@ -156,51 +156,6 @@ func (x *NotifyReq) GetText() string {
 	return ""
 }
 
-// BroadcastReq 客户端发起广播。
-type BroadcastReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // 广播内容
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *BroadcastReq) Reset() {
-	*x = BroadcastReq{}
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *BroadcastReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*BroadcastReq) ProtoMessage() {}
-
-func (x *BroadcastReq) ProtoReflect() protoreflect.Message {
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use BroadcastReq.ProtoReflect.Descriptor instead.
-func (*BroadcastReq) Descriptor() ([]byte, []int) {
-	return file_demo_standalone_api_messages_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *BroadcastReq) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
 // BroadcastMsg 服务端广播推送体。
 type BroadcastMsg struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -213,7 +168,7 @@ type BroadcastMsg struct {
 
 func (x *BroadcastMsg) Reset() {
 	*x = BroadcastMsg{}
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[4]
+	mi := &file_demo_standalone_api_messages_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -225,7 +180,7 @@ func (x *BroadcastMsg) String() string {
 func (*BroadcastMsg) ProtoMessage() {}
 
 func (x *BroadcastMsg) ProtoReflect() protoreflect.Message {
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[4]
+	mi := &file_demo_standalone_api_messages_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -238,7 +193,7 @@ func (x *BroadcastMsg) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BroadcastMsg.ProtoReflect.Descriptor instead.
 func (*BroadcastMsg) Descriptor() ([]byte, []int) {
-	return file_demo_standalone_api_messages_proto_rawDescGZIP(), []int{4}
+	return file_demo_standalone_api_messages_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *BroadcastMsg) GetFromUid() string {
@@ -272,7 +227,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[5]
+	mi := &file_demo_standalone_api_messages_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -284,7 +239,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_demo_standalone_api_messages_proto_msgTypes[5]
+	mi := &file_demo_standalone_api_messages_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -297,7 +252,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_demo_standalone_api_messages_proto_rawDescGZIP(), []int{5}
+	return file_demo_standalone_api_messages_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Ack) GetOk() bool {
@@ -317,8 +272,6 @@ const file_demo_standalone_api_messages_proto_rawDesc = "" +
 	"\tLoginResp\x12\x1a\n" +
 	"\bgreeting\x18\x01 \x01(\tR\bgreeting\"\x1f\n" +
 	"\tNotifyReq\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\"\n" +
-	"\fBroadcastReq\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"Z\n" +
 	"\fBroadcastMsg\x12\x19\n" +
 	"\bfrom_uid\x18\x01 \x01(\tR\afromUid\x12\x12\n" +
@@ -339,14 +292,13 @@ func file_demo_standalone_api_messages_proto_rawDescGZIP() []byte {
 	return file_demo_standalone_api_messages_proto_rawDescData
 }
 
-var file_demo_standalone_api_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_demo_standalone_api_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_demo_standalone_api_messages_proto_goTypes = []any{
 	(*LoginReq)(nil),     // 0: standaloneapi.LoginReq
 	(*LoginResp)(nil),    // 1: standaloneapi.LoginResp
 	(*NotifyReq)(nil),    // 2: standaloneapi.NotifyReq
-	(*BroadcastReq)(nil), // 3: standaloneapi.BroadcastReq
-	(*BroadcastMsg)(nil), // 4: standaloneapi.BroadcastMsg
-	(*Ack)(nil),          // 5: standaloneapi.Ack
+	(*BroadcastMsg)(nil), // 3: standaloneapi.BroadcastMsg
+	(*Ack)(nil),          // 4: standaloneapi.Ack
 }
 var file_demo_standalone_api_messages_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -367,7 +319,7 @@ func file_demo_standalone_api_messages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_demo_standalone_api_messages_proto_rawDesc), len(file_demo_standalone_api_messages_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

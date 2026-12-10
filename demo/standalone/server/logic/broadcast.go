@@ -1,8 +1,15 @@
+/*
+ * @Author: DESKTOP-FOGPJ7C\Alisheng fusheng.zhu@sucheon.com
+ * @Date: 2026-12-10 12:08:45
+ * @LastEditors: DESKTOP-FOGPJ7C\Alisheng fusheng.zhu@sucheon.com
+ * @LastEditTime: 2026-12-10 16:03:08
+ * @FilePath: \wsKit\demo\standalone\server\logic\broadcast.go
+ * @Description: file content
+ */
 package logic
 
 import (
-	"context"
-	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -12,23 +19,17 @@ import (
 	"wsKit/server"
 )
 
-// BroadcastHandler 返回广播处理器：把消息推送给全部已登录连接（含发起者）。
-func BroadcastHandler(svcCtx *svc.ServiceContext) server.Handler {
-	return func(ctx context.Context, sess *server.Session, req any) (any, error) {
-		in, ok := req.(*routes.BroadcastReq)
-		if !ok || in == nil {
-			return nil, errors.New("broadcast: invalid request type")
-		}
-		msg := &api.BroadcastMsg{
-			FromUid:  sess.UID(),
-			Text:     in.Text,
-			SentUnix: time.Now().Unix(),
-		}
-		n, err := svcCtx.Srv.Broadcast(routes.RouteBroadcastPush, msg)
-		if err != nil {
-			return nil, err
-		}
-		log.Printf("broadcast from uid=%s: %q -> %d sessions", sess.UID(), in.Text, n)
-		return nil, nil
+// BroadcastWelcome 服务端主动广播：向全部已登录连接推送新用户上线消息。
+func BroadcastWelcome(svcCtx *svc.ServiceContext, sess *server.Session) error {
+	msg := &api.BroadcastMsg{
+		FromUid:  sess.UID(),
+		Text:     "welcome " + sess.UID(),
+		SentUnix: time.Now().Unix(),
 	}
+	n, err := svcCtx.Srv.Broadcast(routes.ServerBroadcastAll, msg)
+	if err != nil {
+		return fmt.Errorf("broadcast welcome: %w", err)
+	}
+	log.Printf("broadcast uid=%s text=%q -> %d sessions", sess.UID(), msg.Text, n)
+	return nil
 }

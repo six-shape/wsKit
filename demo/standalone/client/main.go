@@ -1,5 +1,5 @@
 // Package main 演示 wsKit Go 客户端（protobuf）：连接独立进程服务端，完成登录、
-// 单向通知、广播发起与广播推送接收。
+// 单向通知、接收服务端反向请求与广播推送。
 package main
 
 import (
@@ -25,20 +25,15 @@ func main() {
 	}
 	defer svcCtx.Close()
 
-	// 注册生命周期回调、推送路由与反向请求处理器
-	if err := handlers.RegisterHandlers(svcCtx); err != nil {
-		log.Fatalf("register handlers: %v", err)
-	}
+	// 注册生命周期回调、推送路由与反向请求处理器（非法/重复注册会 panic）
+	handlers.RegisterHandlers(svcCtx)
 
-	// 业务动作：登录 -> 单向通知 -> 发起广播
+	// 业务动作：登录 -> 单向通知（广播由服务端在登录后主动推送）
 	if err := logic.Login(ctx, svcCtx); err != nil {
 		log.Fatalf("login: %v", err)
 	}
 	if err := logic.SendNotify(ctx, svcCtx); err != nil {
 		log.Printf("notify: %v", err)
-	}
-	if err := logic.SendBroadcast(ctx, svcCtx); err != nil {
-		log.Printf("broadcast: %v", err)
 	}
 
 	<-ctx.Done()

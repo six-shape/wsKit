@@ -2,7 +2,6 @@
 package handlers
 
 import (
-	"fmt"
 	"log"
 
 	"wsKit/demo/standalone/client/logic"
@@ -12,26 +11,21 @@ import (
 	wsclient "wsKit/clients/go"
 )
 
-// RegisterHandlers 注册连接生命周期回调、推送路由与反向请求处理器。
-func RegisterHandlers(svcCtx *svc.ServiceContext) error {
+// RegisterHandlers 注册连接生命周期回调、推送路由与反向请求处理器；
+// 非法或重复注册会 panic（启动期即暴露）。
+func RegisterHandlers(svcCtx *svc.ServiceContext) {
 	/*** 连接生命周期回调（仅启动前注册一次） ***/
 	svcCtx.Cli.OnConnect(OnConnect)
 	svcCtx.Cli.OnDisconnect(OnDisconnect)
 
 	// 声明登录响应结构：Request 依赖该注册自动解码到 resp.Object
-	if err := svcCtx.Cli.RespRegister(routes.LoginResp{}); err != nil {
-		return fmt.Errorf("register login response route %d: %w", routes.RouteLogin, err)
-	}
+	svcCtx.Cli.RespRegister(routes.LoginResp{})
 
 	// 服务端广播推送（按消息原型自动解码）
-	if err := svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler); err != nil {
-		return fmt.Errorf("register broadcast push route %d: %w", routes.RouteBroadcastPush, err)
-	}
+	svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler)
 
 	// 服务端反向请求
-	svcCtx.Cli.OnRequest(routes.RouteReverse, logic.ReverseHandler)
-
-	return nil
+	svcCtx.Cli.OnRequest(routes.ServerRequst, logic.ReverseHandler)
 }
 
 // OnConnect 连接建立回调。

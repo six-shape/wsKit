@@ -18,9 +18,8 @@ func RegisterHandlers(svcCtx *svc.ServiceContext) {
 	svcCtx.Srv.SetOnError(OnError)
 
 	// 请求消息（客户端向服务端发送的请求类型）
-	svcCtx.Srv.ReqRegister(routes.LoginReq{}, logic.LoginHandler)
+	svcCtx.Srv.ReqRegister(routes.LoginReq{}, logic.LoginHandler(svcCtx))
 	svcCtx.Srv.ReqRegister(routes.NotifyReq{}, logic.NotifyHandler)
-	svcCtx.Srv.ReqRegister(routes.BroadcastReq{}, logic.BroadcastHandler(svcCtx))
 
 	// 回包消息（服务端反向请求的响应类型）按需在此注册
 }
