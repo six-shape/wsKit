@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"wsKit"
+	"wsKit/consts"
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
@@ -33,10 +34,10 @@ var (
 
 // 客户端配置默认值，集中定义便于调整与复用。
 const (
-	DefaultSubProtocol       = "ws.v1"                // 握身子协议
-	DefaultWire              = "binary"               // 默认 wire
-	DefaultFormat            = "protobuf"             // 默认 payload 格式
-	DefaultCodec             = "none"                 // 默认压缩算法
+	DefaultSubProtocol       = consts.SubProtocolV1   // 握身子协议
+	DefaultWire              = consts.WireBinary      // 默认 wire
+	DefaultFormat            = consts.FormatProtobuf  // 默认 payload 格式
+	DefaultCodec             = consts.CodecNone       // 默认压缩算法
 	DefaultHeartbeat         = 30 * time.Second       // 心跳间隔
 	DefaultMinBackoff        = 500 * time.Millisecond // 最小重连退避
 	DefaultMaxBackoff        = 30 * time.Second       // 最大重连退避
@@ -121,6 +122,9 @@ func Dial(ctx context.Context, opts ...Option) (*Client, error) {
 		}
 	}
 	o = o.WithDefaults()
+	if err := o.Validate(); err != nil {
+		return nil, err
+	}
 	wire, format, codec, err := o.resolve()
 	if err != nil {
 		return nil, err
