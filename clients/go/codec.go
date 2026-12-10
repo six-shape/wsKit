@@ -3,7 +3,7 @@
 package wsclient
 
 import (
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 )
 
 // compressPayload 压缩后更大或算法为 none 时不压缩。

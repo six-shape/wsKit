@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 )
 
 // 服务端配置默认值，集中定义便于调整与复用。

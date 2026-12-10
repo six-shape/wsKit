@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"mircoServer/pkg/ws"
-	wsclient "mircoServer/pkg/ws/clients/go"
-	wsserver "mircoServer/pkg/ws/server"
+	"wsKit"
+	wsclient "wsKit/clients/go"
+	wsserver "wsKit/server"
 )
 
 type testReq struct {

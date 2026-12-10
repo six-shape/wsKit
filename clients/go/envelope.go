@@ -5,7 +5,7 @@ package wsclient
 import (
 	"fmt"
 
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
 )

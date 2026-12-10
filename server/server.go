@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"mircoServer/pkg/ws"
-	"mircoServer/pkg/ws/protocol"
+	"wsKit"
+	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
 )

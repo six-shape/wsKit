@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package wsprotocol;
 
-option go_package = "mircoServer/pkg/ws/protocol;protocol";
+option go_package = "wsKit/protocol;protocol";
 
 // Result 统一响应体。
 // data 为业务响应的序列化字节；请求关联由响应头 RequestSeq 承担。

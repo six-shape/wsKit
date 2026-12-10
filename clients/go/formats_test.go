@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	wsclient "mircoServer/pkg/ws/clients/go"
-	wsserver "mircoServer/pkg/ws/server"
+	wsclient "wsKit/clients/go"
+	wsserver "wsKit/server"
 
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )

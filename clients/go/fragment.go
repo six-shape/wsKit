@@ -3,7 +3,7 @@
 package wsclient
 
 import (
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 )
 
 const defaultMaxPayloadBytes = 16 << 20

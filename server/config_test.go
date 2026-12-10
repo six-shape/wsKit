@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 )
 
 func TestConfigValidate(t *testing.T) {

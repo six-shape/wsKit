@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
 )

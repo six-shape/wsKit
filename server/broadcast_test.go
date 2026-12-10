@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"mircoServer/pkg/ws/protocol"
+	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
 )

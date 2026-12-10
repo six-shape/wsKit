@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"mircoServer/pkg/ws/protocol"
-	wsserver "mircoServer/pkg/ws/server"
+	"wsKit/protocol"
+	wsserver "wsKit/server"
 
 	goredis "github.com/redis/go-redis/v9"
 )
