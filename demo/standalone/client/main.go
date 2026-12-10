@@ -18,6 +18,9 @@ import (
 var clientNames = []string{"tom", "jerry", "spike"}
 
 func main() {
+	// 日志时间精确到毫秒级（标准库仅有微秒 flag，显示位数更细）
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+
 	// Ctrl+C 或 SIGTERM 时退出并关闭连接
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

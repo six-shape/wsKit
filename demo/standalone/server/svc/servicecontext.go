@@ -18,6 +18,7 @@ func NewServiceContext() *ServiceContext {
 			server.WithAllowedOrigins("*"),           // 仅演示；生产请配置具体域名
 			server.WithWire(consts.WireBinary),       // 默认 consts.WireBinary
 			server.WithFormat(consts.FormatProtobuf), // 默认 consts.FormatProtobuf
+			server.WithLogger(server.StdLogger{}),    // 演示：输出框架内部日志（沿用标准库 log 格式）
 		),
 	}
 }
