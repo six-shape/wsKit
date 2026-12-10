@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package wsprotocol;
+
+option go_package = "mircoServer/pkg/ws/protocol;protocol";
+
+// Result 统一响应体。
+// data 为业务响应的序列化字节；请求关联由响应头 RequestSeq 承担。
+message Result {
+  int32  code    = 1;
+  string message = 2;
+  bytes  data    = 3;
+}

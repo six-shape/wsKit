@@ -1,0 +1,29 @@
+{
+  "name": "@mirco/ws-client",
+  "version": "0.1.0",
+  "description": "WS 客户端 SDK（与 pkg/ws 协议一致，支持浏览器/小程序/鸿蒙/原生桥接）",
+  "type": "module",
+  "main": "dist/client.js",
+  "types": "dist/client.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "vector": "npm run build && node -e \"import('./dist/vector.js').then(m => m.runConsistencyVectors()).then(() => console.log('ws vector OK'))\""
+  },
+  "dependencies": {
+    "bson": "^6.0.0",
+    "protobufjs": "^7.4.0",
+    "fflate": "^0.8.2"
+  },
+  "optionalDependencies": {
+    "@bokuweb/zstd-wasm": "*",
+    "fzstd": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

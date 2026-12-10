@@ -1,0 +1,7 @@
+# 忽略二进制文件
+*.exe
+
+# 忽略日志文件
+/logs
+/node_modules
+/dist
