@@ -10,7 +10,7 @@ import (
 type LoginReq struct{ *api.LoginReq }
 
 // RouteID 实现 ws.Message。
-func (LoginReq) RouteID() uint16 { return ClientLogin }
+func (LoginReq) RouteID() uint16 { return api.ClientLogin }
 
 // Instance 返回可反序列化的新实例。
 func (LoginReq) Instance() ws.Message { return &LoginReq{LoginReq: &api.LoginReq{}} }
@@ -19,7 +19,7 @@ func (LoginReq) Instance() ws.Message { return &LoginReq{LoginReq: &api.LoginReq
 type LoginResp struct{ *api.LoginResp }
 
 // RouteID 实现 ws.Message。
-func (LoginResp) RouteID() uint16 { return ClientLogin }
+func (LoginResp) RouteID() uint16 { return api.ClientLogin }
 
 // Instance 返回可反序列化的新实例。
 func (LoginResp) Instance() ws.Message { return &LoginResp{LoginResp: &api.LoginResp{}} }

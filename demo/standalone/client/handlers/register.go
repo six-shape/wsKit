@@ -18,14 +18,17 @@ func RegisterHandlers(svcCtx *svc.ServiceContext) {
 	svcCtx.Cli.OnConnect(OnConnect)
 	svcCtx.Cli.OnDisconnect(OnDisconnect)
 
+	/************** 注册响应结构 **************/
 	// 声明登录响应结构：Request 依赖该注册自动解码到 resp.Object
 	svcCtx.Cli.RespRegister(routes.LoginResp{})
 
-	// 服务端广播推送（按消息原型自动解码）
-	svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler)
-
-	// 服务端反向请求（与 notify/广播统一用 ReqRegister，底层按消息类型决定是否回包）
+	/************** 注册服务端request/notify/broadcast结构 **************/
 	svcCtx.Cli.ReqRegister(routes.ServerRequest{}, logic.ReverseHandler)
+	svcCtx.Cli.ReqRegister(routes.NotifyMsg{}, logic.NotifyHandler)
+	svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler)
+	svcCtx.Cli.ReqRegister(routes.BroadcastToUidsMsg{}, logic.BroadcastToUidsHandler)
+	svcCtx.Cli.ReqRegister(routes.BroadcastToChannelMsg{}, logic.BroadcastToChannelHandler)
+
 }
 
 // OnConnect 连接建立回调。

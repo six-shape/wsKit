@@ -9,7 +9,7 @@ import (
 type LoginResp struct{ *api.LoginResp }
 
 // RouteID 实现 ws.Message。
-func (LoginResp) RouteID() uint16 { return ClientLogin }
+func (LoginResp) RouteID() uint16 { return api.ClientLogin }
 
 // Instance 返回可反序列化的新实例。
 func (LoginResp) Instance() ws.Message { return &LoginResp{LoginResp: &api.LoginResp{}} }

@@ -16,7 +16,7 @@ import (
 func Login(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	resp, err := svcCtx.Cli.Request(reqCtx, routes.ClientLogin, &api.LoginReq{Name: "tom"})
+	resp, err := svcCtx.Cli.Request(reqCtx, api.ClientLogin, &api.LoginReq{Name: "tom"})
 	if err != nil {
 		return fmt.Errorf("login: %w", err)
 	}

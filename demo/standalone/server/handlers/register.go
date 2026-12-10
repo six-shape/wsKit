@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"fmt"
 	"log"
 
 	"wsKit/demo/standalone/server/logic"
@@ -17,11 +18,17 @@ func RegisterHandlers(svcCtx *svc.ServiceContext) {
 	svcCtx.Srv.SetOnDisconnect(OnDisconnect)
 	svcCtx.Srv.SetOnError(OnError)
 
+	/*** 演示频道（登录后自动加入并接收频道广播） ***/
+	if err := svcCtx.Srv.CreateChannel(logic.DemoChannel, nil); err != nil {
+		panic(fmt.Sprintf("create demo channel: %v", err))
+	}
+
 	// 请求消息（客户端向服务端发送的请求类型）
 	svcCtx.Srv.ReqRegister(routes.LoginReq{}, logic.LoginHandler(svcCtx))
 	svcCtx.Srv.ReqRegister(routes.NotifyReq{}, logic.NotifyHandler)
 
-	// 回包消息（服务端反向请求的响应类型）按需在此注册
+	// 回包消息（服务端反向请求的响应类型）
+	svcCtx.Srv.RespRegister(routes.AckResp{})
 }
 
 // OnConnect 连接建立回调。

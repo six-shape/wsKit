@@ -1,35 +1,55 @@
-/*
- * @Author: DESKTOP-FOGPJ7C\Alisheng fusheng.zhu@sucheon.com
- * @Date: 2026-12-10 12:08:45
- * @LastEditors: DESKTOP-FOGPJ7C\Alisheng fusheng.zhu@sucheon.com
- * @LastEditTime: 2026-12-10 16:03:08
- * @FilePath: \wsKit\demo\standalone\server\logic\broadcast.go
- * @Description: file content
- */
+// Package logic 实现 WS 路由的业务逻辑，不感知路由注册与协议编解码。
 package logic
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"time"
 
 	"wsKit/demo/standalone/api"
-	"wsKit/demo/standalone/server/routes"
 	"wsKit/demo/standalone/server/svc"
 	"wsKit/server"
 )
 
-// BroadcastWelcome 服务端主动广播：向全部已登录连接推送新用户上线消息。
-func BroadcastWelcome(svcCtx *svc.ServiceContext, sess *server.Session) error {
-	msg := &api.BroadcastMsg{
-		FromUid:  sess.UID(),
-		Text:     "welcome " + sess.UID(),
-		SentUnix: time.Now().Unix(),
+// DemoChannel 演示用频道 ID，服务启动时创建，登录后自动加入。
+const DemoChannel = "demo-room"
+
+// PushOnLogin 登录后由服务端主动下发各类消息：单向通知、全局广播、定向广播、频道广播。
+func PushOnLogin(svcCtx *svc.ServiceContext, sess *server.Session) error {
+	uid := sess.UID()
+	now := time.Now().Unix()
+
+	// 单连接通知
+	if _, err := svcCtx.Srv.Notify(sess.ID(), api.ServerNotify, &api.NotifyReq{Text: "hello " + uid}); err != nil {
+		return fmt.Errorf("notify: %w", err)
 	}
-	n, err := svcCtx.Srv.Broadcast(routes.ServerBroadcastAll, msg)
+
+	// 全局广播
+	allMsg := &api.BroadcastMsg{FromUid: uid, Text: "welcome " + uid, SentUnix: now}
+	n, err := svcCtx.Srv.Broadcast(api.ServerBroadcastAll, allMsg)
 	if err != nil {
-		return fmt.Errorf("broadcast welcome: %w", err)
+		return fmt.Errorf("broadcast all: %w", err)
 	}
-	log.Printf("broadcast uid=%s text=%q -> %d sessions", sess.UID(), msg.Text, n)
+	log.Printf("broadcast all uid=%s text=%q -> %d sessions", uid, allMsg.Text, n)
+
+	// 定向 UID 广播
+	uidMsg := &api.BroadcastMsg{FromUid: uid, Text: "hi " + uid, SentUnix: now}
+	n, err = svcCtx.Srv.BroadcastToUID(uid, api.ServerBroadcastToUids, uidMsg)
+	if err != nil {
+		return fmt.Errorf("broadcast to uids: %w", err)
+	}
+	log.Printf("broadcast to uids uid=%s -> %d sessions", uid, n)
+
+	// 频道广播：先加入演示频道
+	if err := svcCtx.Srv.JoinChannel(DemoChannel, sess); err != nil && !errors.Is(err, server.ErrChannelNotFound) {
+		return fmt.Errorf("join channel: %w", err)
+	}
+	chMsg := &api.BroadcastMsg{FromUid: uid, Text: "welcome to " + DemoChannel, SentUnix: now}
+	n, err = svcCtx.Srv.BroadcastToChannel(DemoChannel, api.ServerBroadcastToChannel, chMsg, "")
+	if err != nil {
+		return fmt.Errorf("broadcast to channel: %w", err)
+	}
+	log.Printf("broadcast to channel %s uid=%s -> %d sessions", DemoChannel, uid, n)
 	return nil
 }

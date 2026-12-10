@@ -9,7 +9,7 @@ import (
 type ServerRequest struct{ *api.NotifyReq }
 
 // RouteID 实现 ws.Message。
-func (ServerRequest) RouteID() uint16 { return ServerRequst }
+func (ServerRequest) RouteID() uint16 { return api.ServerRequst }
 
 // Instance 返回可反序列化的新实例。
 func (ServerRequest) Instance() ws.Message { return &ServerRequest{NotifyReq: &api.NotifyReq{}} }
