@@ -22,9 +22,7 @@ func main() {
 	svcCtx := svc.NewServiceContext()
 
 	// 注册生命周期回调与业务路由
-	if err := handlers.RegisterHandlers(svcCtx); err != nil {
-		log.Fatalf("register handlers: %v", err)
-	}
+	handlers.RegisterHandlers(svcCtx)
 
 	// 启动服务
 	log.Printf("ws server listening on %s, path /ws", Addr)

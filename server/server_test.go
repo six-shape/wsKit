@@ -56,12 +56,10 @@ func testConfig() Config {
 // newServerWithConfig 以完整 Config 创建测试用服务端。
 func newServerWithConfig(cfg Config) *Server { return New(WithConfig(cfg)) }
 
-// registerHandler 测试辅助：注册失败直接终止用例。
+// registerHandler 测试辅助：注册一条路由。
 func registerHandler(t *testing.T, srv *Server, routeID uint16, handler Handler, opts ...RouteOption) {
 	t.Helper()
-	if err := srv.RegisterHandler(routeID, handler, opts...); err != nil {
-		t.Fatalf("register handler %d: %v", routeID, err)
-	}
+	srv.RegisterHandler(routeID, handler, opts...)
 }
 
 func startServer(t *testing.T, cfg Config, routes ...Route) (*Server, *httptest.Server) {
@@ -70,9 +68,7 @@ func startServer(t *testing.T, cfg Config, routes ...Route) (*Server, *httptest.
 	if err := srv.ConfigError(); err != nil {
 		t.Fatalf("config: %v", err)
 	}
-	if err := srv.Register(routes...); err != nil {
-		t.Fatalf("register: %v", err)
-	}
+	srv.Register(routes...)
 	ts := httptest.NewServer(srv)
 	t.Cleanup(func() {
 		ts.Close()
@@ -295,15 +291,11 @@ func TestReqRegisterByMessage(t *testing.T) {
 	if err := srv.ConfigError(); err != nil {
 		t.Fatalf("config: %v", err)
 	}
-	if err := srv.ReqRegister(regReq{}, func(ctx context.Context, s *Session, req any) (any, error) {
+	srv.ReqRegister(regReq{}, func(ctx context.Context, s *Session, req any) (any, error) {
 		r := req.(*regReq)
 		return &regResp{Greeting: "hi " + r.Name}, nil
-	}); err != nil {
-		t.Fatalf("req register: %v", err)
-	}
-	if err := srv.RespRegister(regResp{}); err != nil {
-		t.Fatalf("resp register: %v", err)
-	}
+	})
+	srv.RespRegister(regResp{})
 
 	ts := httptest.NewServer(srv)
 	t.Cleanup(func() {
@@ -793,10 +785,11 @@ func TestConnectionCount(t *testing.T) {
 func TestRegisterDuplicate(t *testing.T) {
 	srv := newServerWithConfig(testConfig())
 	r := Route{ID: 1001, Handler: func(context.Context, *Session, any) (any, error) { return nil, nil }}
-	if err := srv.Register(r); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.Register(r); err == nil {
-		t.Fatal("duplicate register should fail")
-	}
+	srv.Register(r)
+	defer func() {
+		if recover() == nil {
+			t.Fatal("duplicate register should panic")
+		}
+	}()
+	srv.Register(r)
 }

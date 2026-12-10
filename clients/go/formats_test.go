@@ -20,7 +20,7 @@ func startFormatServer(t *testing.T) (*wsserver.Server, string) {
 	if err := srv.ConfigError(); err != nil {
 		t.Fatal(err)
 	}
-	err := srv.Register(
+	srv.Register(
 		wsserver.Route{
 			ID:     1001,
 			NewReq: func() any { return &testReq{} },
@@ -36,9 +36,6 @@ func startFormatServer(t *testing.T) (*wsserver.Server, string) {
 			},
 		},
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ts := httptest.NewServer(srv)
 	t.Cleanup(func() {
 		ts.Close()

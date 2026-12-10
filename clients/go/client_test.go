@@ -68,9 +68,7 @@ func startWSServer(t *testing.T, cfg wsserver.Config, routes ...wsserver.Route) 
 	if err := srv.ConfigError(); err != nil {
 		t.Fatalf("config: %v", err)
 	}
-	if err := srv.Register(routes...); err != nil {
-		t.Fatalf("register: %v", err)
-	}
+	srv.Register(routes...)
 	ts := httptest.NewServer(srv)
 	t.Cleanup(func() {
 		ts.Close()

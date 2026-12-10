@@ -121,14 +121,13 @@ func (s *Server) Validate() error { return s.cfgErr }
 // logger 返回生效的日志实现。
 func (s *Server) logger() Logger { return s.cfg.Logger }
 
-// Register 注册路由。
-func (s *Server) Register(routes ...Route) error {
+// Register 注册路由；RouteID 重复等非法注册属启动期编程错误，直接 panic。
+func (s *Server) Register(routes ...Route) {
 	for _, r := range routes {
 		if err := s.dispatcher.Register(r); err != nil {
-			return err
+			panic(err)
 		}
 	}
-	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -155,8 +154,8 @@ func WithRequestFactory(f func() any) RouteOption {
 
 // RegisterHandler 在 Server 实例上注册一条路由处理函数。
 // 默认把原始 payload 以 *[]byte 传给 handler；需要类型化请求时使用 WithRequestFactory。
-// 同名 RouteID 重复注册会返回错误。
-func (s *Server) RegisterHandler(routeID uint16, handler Handler, opts ...RouteOption) error {
+// RouteID 重复等非法注册直接 panic。
+func (s *Server) RegisterHandler(routeID uint16, handler Handler, opts ...RouteOption) {
 	r := Route{
 		ID:      routeID,
 		Handler: handler,
@@ -168,39 +167,40 @@ func (s *Server) RegisterHandler(routeID uint16, handler Handler, opts ...RouteO
 			opt(&r)
 		}
 	}
-	return s.dispatcher.Register(r)
+	if err := s.dispatcher.Register(r); err != nil {
+		panic(err)
+	}
 }
 
 // ReqRegister 注册对端发来的 request/notify/广播消息体与处理器。
-// RouteID 由消息原型提供，payload 会自动解码到 req.Instance()。
-func (s *Server) ReqRegister(req ws.Message, handler Handler, opts ...RouteOption) error {
+// RouteID 由消息原型提供，payload 会自动解码到 req.Instance()；非法注册直接 panic。
+func (s *Server) ReqRegister(req ws.Message, handler Handler, opts ...RouteOption) {
 	if req == nil {
-		return errors.New("ws: register nil request message")
+		panic("ws: register nil request message")
 	}
 	if handler == nil {
-		return errors.New("ws: register nil handler")
+		panic("ws: register nil handler")
 	}
 	if req.Instance() == nil {
-		return fmt.Errorf("ws: route %d instance is nil", req.RouteID())
+		panic(fmt.Sprintf("ws: route %d instance is nil", req.RouteID()))
 	}
 
 	routeOpts := make([]RouteOption, 0, len(opts)+1)
 	routeOpts = append(routeOpts, WithRequestFactory(func() any { return req.Instance() }))
 	routeOpts = append(routeOpts, opts...)
-	return s.RegisterHandler(req.RouteID(), handler, routeOpts...)
+	s.RegisterHandler(req.RouteID(), handler, routeOpts...)
 }
 
 // RespRegister 注册我端发出 request 后对端 response 的消息体类型。
-// 注册后，Request 会按该类型自动解码响应并写入 Response.Object。
-func (s *Server) RespRegister(resp ws.Message) error {
+// 注册后，Request 会按该类型自动解码响应并写入 Response.Object；非法注册直接 panic。
+func (s *Server) RespRegister(resp ws.Message) {
 	if resp == nil {
-		return errors.New("ws: register nil response message")
+		panic("ws: register nil response message")
 	}
 	if resp.Instance() == nil {
-		return fmt.Errorf("ws: route %d response instance is nil", resp.RouteID())
+		panic(fmt.Sprintf("ws: route %d response instance is nil", resp.RouteID()))
 	}
 	s.respFactories.Store(resp.RouteID(), func() ws.Message { return resp.Instance() })
-	return nil
 }
 
 // Count 返回当前连接数。
