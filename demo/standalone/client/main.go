@@ -1,5 +1,5 @@
-// Package main 演示 wsKit Go 客户端：连接独立进程服务端，完成登录、通知、
-// 推送接收与服务端反向请求处理。
+// Package main 演示 wsKit Go 客户端（protobuf）：连接独立进程服务端，完成登录、
+// 单向通知、广播发起与广播推送接收。
 package main
 
 import (
@@ -10,26 +10,31 @@ import (
 	"syscall"
 	"time"
 
-	wsclient "wsKit/clients/go"
+	"wsKit"
 	"wsKit/consts"
+
+	wsclient "wsKit/clients/go"
+	"wsKit/demo/standalone/api"
 )
 
 // 与 demo/standalone/server 的路由约定保持一致。
 const (
-	routeLogin   uint16 = 1001 // 登录请求/响应
-	routeNotify  uint16 = 1002 // 单向通知
-	routePush    uint16 = 2001 // 服务端推送
-	routeReverse uint16 = 3001 // 服务端反向请求
+	routeLogin     uint16 = 1000 // 登录请求/响应
+	routeNotify    uint16 = 1001 // 单向通知
+	routeBroadcast uint16 = 1002 // 发起广播
+	routePush      uint16 = 2001 // 服务端广播推送
+	routeReverse   uint16 = 3001 // 服务端反向请求
 )
 
-// loginReq 与服务端 LoginReq 的 JSON 结构保持一致。
-type loginReq struct {
-	Name string `json:"name"` // 用户名，同时作为 UID
-}
+// broadcastMsg 客户端接收广播推送的消息原型（payload 自动解码到 api.BroadcastMsg）。
+type broadcastMsg struct{ *api.BroadcastMsg }
 
-// loginResp 与服务端 LoginResp 的 JSON 结构保持一致。
-type loginResp struct {
-	Greeting string `json:"greeting"` // 问候语
+// RouteID 实现 ws.Message。
+func (broadcastMsg) RouteID() uint16 { return routePush }
+
+// Instance 返回可反序列化的新实例。
+func (broadcastMsg) Instance() ws.Message {
+	return &broadcastMsg{BroadcastMsg: &api.BroadcastMsg{}}
 }
 
 func main() {
@@ -39,8 +44,8 @@ func main() {
 
 	c, err := wsclient.Dial(ctx,
 		wsclient.WithURL("ws://127.0.0.1:8080/ws"),
-		wsclient.WithFormat(consts.FormatJSON), // 与服务端 Format 保持一致
-		wsclient.WithReconnect(true),           // 断线自动重连（指数退避）
+		wsclient.WithFormat(consts.FormatProtobuf), // 与服务端 Format 保持一致
+		wsclient.WithReconnect(true),               // 断线自动重连（指数退避）
 		wsclient.WithHeartbeat(30*time.Second),
 	)
 	if err != nil {
@@ -55,27 +60,36 @@ func main() {
 		log.Printf("disconnected: code=%d message=%s", info.Code, info.Message)
 	})
 
-	// 接收服务端推送（原始 payload）
-	c.On(routePush, func(payload []byte) {
-		log.Printf("push: %s", payload)
-	})
+	// 接收服务端广播推送（按注册的消息原型自动解码）
+	if err := c.ReqRegister(broadcastMsg{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+		m := req.(*broadcastMsg)
+		log.Printf("broadcast from=%s at=%d text=%s", m.FromUid, m.SentUnix, m.Text)
+		return nil, nil
+	}); err != nil {
+		log.Fatalf("register broadcast route: %v", err)
+	}
 
-	// 处理服务端反向请求，返回值会写入 Result.data
+	// 处理服务端反向请求，返回 protobuf 消息写入 Result.data
 	c.OnRequest(routeReverse, func(ctx context.Context, payload []byte) (any, error) {
-		log.Printf("server request: %s", payload)
-		return map[string]any{"ok": true}, nil
+		log.Printf("server request bytes=%d", len(payload))
+		return &api.Ack{Ok: true}, nil
 	})
 
-	// 请求 / 响应：data 自动解码到 out
-	var out loginResp
-	if err := c.RequestDecode(ctx, routeLogin, &loginReq{Name: "tom"}, 3*time.Second, &out); err != nil {
+	// 请求 / 响应：data 自动解码到 out（protobuf）
+	var out api.LoginResp
+	if err := c.RequestDecode(ctx, routeLogin, &api.LoginReq{Name: "tom"}, 3*time.Second, &out); err != nil {
 		log.Fatalf("login: %v", err)
 	}
 	log.Println("login ok:", out.Greeting)
 
-	// 单向通知（未注册的路由会被服务端静默丢弃）
-	if err := c.Notify(ctx, routeNotify, map[string]any{"msg": "hi"}); err != nil {
+	// 单向通知
+	if err := c.Notify(ctx, routeNotify, &api.NotifyReq{Text: "hi"}); err != nil {
 		log.Printf("notify: %v", err)
+	}
+
+	// 发起广播：服务端推送给全部已登录连接（含自己）
+	if err := c.Notify(ctx, routeBroadcast, &api.BroadcastReq{Text: "hello everyone"}); err != nil {
+		log.Printf("broadcast: %v", err)
 	}
 
 	<-ctx.Done()

@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package standaloneapi;
+
+option go_package = "wsKit/demo/standalone/api;api";
+
+// LoginReq 登录请求。
+message LoginReq {
+  string name = 1; // 用户名，同时作为 UID
+}
+
+// LoginResp 登录响应。
+message LoginResp {
+  string greeting = 1; // 问候语
+}
+
+// NotifyReq 客户端单向通知。
+message NotifyReq {
+  string text = 1; // 通知内容
+}
+
+// BroadcastReq 客户端发起广播。
+message BroadcastReq {
+  string text = 1; // 广播内容
+}
+
+// BroadcastMsg 服务端广播推送体。
+message BroadcastMsg {
+  string from_uid = 1; // 发起广播的 UID
+  string text = 2;     // 广播内容
+  int64 sent_unix = 3; // 发送时间（Unix 秒）
+}
+
+// Ack 通用确认响应。
+message Ack {
+  bool ok = 1; // 处理是否成功
+}

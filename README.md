@@ -58,7 +58,7 @@ mux.Handle("/ws", srv) // Server 实现了 http.Handler
 
 ### 客户端
 
-完整可运行示例见 [demo/standalone/client/main.go](demo/standalone/client/main.go)：连接、登录请求、单向通知、推送接收与服务端反向请求。核心代码：
+完整可运行示例见 [demo/standalone/client/main.go](demo/standalone/client/main.go)：连接、protobuf 登录请求、单向通知、广播发起与广播推送接收。核心代码：
 
 ```go
 c, err := wsclient.Dial(ctx,
@@ -67,8 +67,8 @@ c, err := wsclient.Dial(ctx,
 	wsclient.WithReconnect(true),
 )
 
-var out loginResp
-err = c.RequestDecode(ctx, 1001, &loginReq{Name: "tom"}, 3*time.Second, &out)
+var out api.LoginResp
+err = c.RequestDecode(ctx, 1000, &api.LoginReq{Name: "tom"}, 3*time.Second, &out)
 ```
 
 运行（先启动服务端）：
@@ -127,8 +127,15 @@ _ = b.Publish(server.Target{
 
 | 示例 | 说明 |
 | --- | --- |
-| [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端：`svc` / `routes`（路由定义）/ `handlers`（注册与适配）/ `logic` 分层，注册登录路由、绑定 UID、打印连接生命周期 |
-| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端：连接服务端、登录请求、单向通知、接收推送与处理反向请求 |
+| [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端（binary wire + protobuf）：`svc` / `routes`（RouteID 与消息原型）/ `handlers`（注册与适配）/ `logic` 分层，含登录、单向通知、广播推送 |
+| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端（protobuf）：登录请求、单向通知、发起广播、按消息原型接收广播推送 |
+| [demo/standalone/api](demo/standalone/api/messages.proto) | 示例 protobuf 消息定义；`messages.pb.go` 已生成并提交 |
+
+重新生成 protobuf 代码：
+
+```bash
+protoc -I . --go_out=. --go_opt=module=wsKit demo/standalone/api/messages.proto
+```
 
 ## 协议要点
 

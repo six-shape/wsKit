@@ -4,21 +4,22 @@ package logic
 import (
 	"context"
 	"errors"
+
+	"wsKit/demo/standalone/api"
 	"wsKit/demo/standalone/server/routes"
 	"wsKit/server"
 )
 
-// loginHandler 返回登录处理器：只做请求类型校验与结果映射，
-// 业务处理委托给 logic 层。
+// LoginHandler 处理登录请求：校验请求类型并绑定 UID。
 func LoginHandler(ctx context.Context, sess *server.Session, req any) (any, error) {
 	loginReq, ok := req.(*routes.LoginReq)
 	if !ok || loginReq == nil {
 		return nil, errors.New("login: invalid request type")
 	}
-	// 处理业务逻辑
-
-	resp := &routes.LoginResp{
-		Greeting: "received: " + loginReq.Name,
+	if err := sess.BindUID(loginReq.Name); err != nil {
+		return nil, err
 	}
-	return resp, nil
+	return &routes.LoginResp{LoginResp: &api.LoginResp{
+		Greeting: "hello " + loginReq.Name,
+	}}, nil
 }
