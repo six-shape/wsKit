@@ -2,17 +2,17 @@
 
 package api
 
-import "wsKit/protocol"
-
-// 客户端 → 服务端方向的业务路由。
+// 客户端 → 服务端方向的业务路由（客户端只具备 request / notify 能力）。
 const (
-	RouteLogin     uint16 = protocol.RouteBusinessMin     // 1000 登录请求/响应
-	RouteNotify    uint16 = protocol.RouteBusinessMin + 1 // 1001 单向通知
-	RouteBroadcast uint16 = protocol.RouteBusinessMin + 2 // 1002 发起广播
+	ClientLogin  uint16 = iota + 1000 // 1000 登录请求/响应
+	ClientNotify                      // 1001 单向通知
 )
 
-// 服务端 → 客户端方向的业务路由。
+// 服务端 → 客户端方向的业务路由（广播等由服务端主动发起）。
 const (
-	RouteBroadcastPush uint16 = 2001 // 广播推送
-	RouteReverse       uint16 = 3001 // 反向请求
+	ServerRequst             uint16 = iota + 2001 // 服务端向客户端请求
+	ServerNotify                                  // 服务端向客户端通知（单向）
+	ServerBroadcastAll                            // 服务端向所有客户端广播
+	ServerBroadcastToUids                         // 服务端向指定客户端ID列表广播
+	ServerBroadcastToChannel                      // 服务端向指定频道广播
 )
