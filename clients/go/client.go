@@ -2,7 +2,7 @@
 // 通知、心跳、分片、应用层压缩与断线重连。
 //
 // 本文件包含 Client 类型的全部实现：配置、连接、重连、心跳、读写循环、
-// 发送、业务 API（Request/Notify/On/OnRequest）与响应错误封装。
+// 发送、业务 API（Request/Notify/ReqRegister）与响应错误封装。
 package wsclient
 
 import (
@@ -98,12 +98,10 @@ type Client struct {
 	closed    chan struct{} // 关闭信号
 	closeOnce sync.Once     // 保证 Close 只执行一次
 
-	seq             atomic.Uint32 // 请求序号
-	pending         sync.Map      // requestSeq -> chan requestResult
-	handlers        sync.Map      // routeID -> func([]byte)
-	requestHandlers sync.Map      // routeID -> RequestHandler（服务端反向请求）
-	reqRoutes       sync.Map      // routeID -> *clientRoute（消息原型 + 处理器）
-	respFactories   sync.Map      // routeID -> func() ws.Message（响应类型）
+	seq           atomic.Uint32 // 请求序号
+	pending       sync.Map      // requestSeq -> chan requestResult
+	reqRoutes     sync.Map      // routeID -> *clientRoute（消息原型 + 处理器）
+	respFactories sync.Map      // routeID -> func() ws.Message（响应类型）
 
 	disconnectMu   sync.RWMutex         // 保护断开信息与回调
 	disconnectInfo DisconnectInfo       // 最近一次断开原因
@@ -636,19 +634,6 @@ func (c *Client) Notify(ctx context.Context, routeID uint16, body any) error {
 	return c.sendMessage(protocol.MsgTypeNotify, routeID, payload, 0)
 }
 
-// On 注册业务通知回调（RouteID 使用服务端定义的业务码，如 2001）。
-func (c *Client) On(routeID uint16, handler func(payload []byte)) {
-	if handler == nil {
-		c.handlers.Delete(routeID)
-		return
-	}
-	c.handlers.Store(routeID, handler)
-}
-
-// RequestHandler 处理服务端反向 Request；payload 为请求体原始字节。
-// 返回的业务对象会编码为 Result.data；返回 *APIError 可指定 code/message。
-type RequestHandler func(ctx context.Context, payload []byte) (any, error)
-
 // Handler 业务消息处理器：req 已按注册的消息原型反序列化。
 type Handler func(ctx context.Context, c *Client, req any) (any, error)
 
@@ -658,30 +643,9 @@ type clientRoute struct {
 	handler Handler    // 业务处理器
 }
 
-// OnRequest 注册服务端反向请求处理器；handler 为 nil 时取消注册。
-func (c *Client) OnRequest(routeID uint16, handler RequestHandler) {
-	if handler == nil {
-		c.requestHandlers.Delete(routeID)
-		return
-	}
-	c.requestHandlers.Store(routeID, handler)
-}
-
-// RegisterHandler 注册服务端通知（单向推送）处理器；handler 为 nil 时取消注册。
-// 与 On 等价，命名与 Server.RegisterHandler 保持一致。
-func (c *Client) RegisterHandler(routeID uint16, handler func(payload []byte)) {
-	c.On(routeID, handler)
-}
-
-// RegisterRequestHandler 注册服务端反向 Request 处理器；handler 为 nil 时取消注册。
-// 与 OnRequest 等价，命名与 Server.RegisterHandler 保持一致。
-func (c *Client) RegisterRequestHandler(routeID uint16, handler RequestHandler) {
-	c.OnRequest(routeID, handler)
-}
-
 // ReqRegister 注册服务端发来的 request/notify/广播消息体与处理器。
 // RouteID 由消息原型提供，payload 会自动解码到 req.Instance()。
-// 对 request 的返回值会回包给服务端；notify/广播的返回值忽略。
+// 底层按消息类型决定是否回包：request 回 response，notify/广播忽略返回值。
 // 非法或重复注册直接 panic（启动期即暴露）。
 func (c *Client) ReqRegister(req ws.Message, handler Handler) {
 	if req == nil {
@@ -718,35 +682,25 @@ func (c *Client) RespRegister(resp ws.Message) {
 	}
 }
 
-// dispatchRequest 并发处理服务端反向请求并回包。
+// dispatchRequest 并发处理服务端反向请求并回包；未注册路由回 RouteNotFound。
 func (c *Client) dispatchRequest(msg *protocol.Message, payload []byte) {
-	// 优先走业务消息原型注册：自动解码 req 并回包。
-	if v, ok := c.reqRoutes.Load(msg.RouteID); ok {
-		route := v.(*clientRoute)
+	v, ok := c.reqRoutes.Load(msg.RouteID)
+	if !ok {
 		go func() {
-			req := route.newReq()
-			if req != nil {
-				if err := protocol.UnmarshalPayload(c.format, payload, req); err != nil {
-					c.replyRequest(msg, nil, &APIError{Code: int32(protocol.CodeParamInvalid), Message: err.Error()})
-					return
-				}
-			}
-			resp, err := route.handler(context.Background(), c, req)
-			c.replyRequest(msg, resp, err)
+			c.replyRequest(msg, nil, &APIError{Code: int32(protocol.CodeRouteNotFound), Message: "route not found"})
 		}()
 		return
 	}
-
+	route := v.(*clientRoute)
 	go func() {
-		var (
-			resp any
-			err  error
-		)
-		if h, ok := c.requestHandlers.Load(msg.RouteID); ok {
-			resp, err = h.(RequestHandler)(context.Background(), payload)
-		} else {
-			err = &APIError{Code: int32(protocol.CodeRouteNotFound), Message: "route not found"}
+		req := route.newReq()
+		if req != nil {
+			if err := protocol.UnmarshalPayload(c.format, payload, req); err != nil {
+				c.replyRequest(msg, nil, &APIError{Code: int32(protocol.CodeParamInvalid), Message: err.Error()})
+				return
+			}
 		}
+		resp, err := route.handler(context.Background(), c, req)
 		c.replyRequest(msg, resp, err)
 	}()
 }
@@ -841,10 +795,5 @@ func (c *Client) dispatchNotify(msg *protocol.Message, payload []byte) {
 			}
 			_, _ = route.handler(context.Background(), c, req)
 		}()
-		return
-	}
-
-	if h, ok := c.handlers.Load(msg.RouteID); ok {
-		h.(func([]byte))(payload)
 	}
 }

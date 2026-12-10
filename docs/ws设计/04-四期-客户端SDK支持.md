@@ -77,8 +77,10 @@ defer c.Close()
 // req-resp（超时通过 ctx 控制）
 resp, err := c.Request(ctx, 1001, &demo.ListReq{Page: 1})
 
-// notify
-c.On(2001, func(payload []byte) { /* ... */ })
+// 接收服务端消息（request/notify/广播统一注册，SDK 按消息类型决定是否回包）
+c.ReqRegister(&demo.PushMsg{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+    return nil, nil
+})
 
 // 断开
 c.OnDisconnect(func(d wsclient.DisconnectInfo) { /* code/message/closeCode */ })

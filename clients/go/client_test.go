@@ -43,6 +43,14 @@ type clientResp struct {
 func (clientResp) RouteID() uint16      { return 1001 }
 func (clientResp) Instance() ws.Message { return &clientResp{} }
 
+// clientPush 用于验证 notify/广播按消息原型接收。
+type clientPush struct {
+	Push bool `json:"push"`
+}
+
+func (clientPush) RouteID() uint16      { return 2001 }
+func (clientPush) Instance() ws.Message { return &clientPush{} }
+
 func boolPtr(v bool) *bool { return &v }
 
 // dialWithOpts 以完整 Options 创建测试客户端。
@@ -87,7 +95,7 @@ func echoRoute() wsserver.Route {
 	}
 }
 
-// 服务端反向 Request：客户端 OnRequest 处理后回 response。
+// 服务端反向 Request：客户端 ReqRegister 处理后回 response。
 func TestServerRequestToClient(t *testing.T) {
 	srv, addr := startWSServer(t, testServerConfig())
 
@@ -100,12 +108,8 @@ func TestServerRequestToClient(t *testing.T) {
 	}
 	defer c.Close()
 
-	c.OnRequest(5001, func(ctx context.Context, payload []byte) (any, error) {
-		var req testReq
-		if err := json.Unmarshal(payload, &req); err != nil {
-			return nil, err
-		}
-		return &testResp{Greeting: "pong " + req.Name}, nil
+	c.ReqRegister(clientReq{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+		return &testResp{Greeting: "pong " + req.(*clientReq).Name}, nil
 	})
 
 	var sessionID string
@@ -372,16 +376,19 @@ func TestClientNotify(t *testing.T) {
 	}
 	defer c.Close()
 
-	pushed := make(chan []byte, 1)
-	c.On(2001, func(payload []byte) { pushed <- payload })
+	pushed := make(chan bool, 1)
+	c.ReqRegister(clientPush{}, func(ctx context.Context, c *wsclient.Client, req any) (any, error) {
+		pushed <- req.(*clientPush).Push
+		return nil, nil
+	})
 
 	if _, err := c.Request(ctx, 1001, &testReq{Name: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case payload := <-pushed:
-		if !strings.Contains(string(payload), "push") {
-			t.Fatalf("payload = %s", payload)
+	case push := <-pushed:
+		if !push {
+			t.Fatal("push = false")
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("notify not received")

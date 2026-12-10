@@ -518,7 +518,7 @@ type pendingResponse struct {
 }
 
 // Request 向指定客户端发起 request 并等待其 response；超时/取消由 ctx 控制，
-// ctx 无 deadline 时使用配置的 RequestTimeout（默认 5s）。客户端需通过 OnRequest 注册对应 RouteID 的处理器。
+// ctx 无 deadline 时使用配置的 RequestTimeout（默认 5s）。客户端需通过 ReqRegister 注册对应 RouteID 的处理器。
 //
 // 收到 response 即返回 Response，不拦截应用层错误码（Code/Message 由业务自行判断）；
 // 返回的 error 仅表示会话不存在、发送失败、超时或响应解码失败等 SDK 层错误。

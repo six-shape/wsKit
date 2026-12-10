@@ -24,8 +24,8 @@ func RegisterHandlers(svcCtx *svc.ServiceContext) {
 	// 服务端广播推送（按消息原型自动解码）
 	svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler)
 
-	// 服务端反向请求
-	svcCtx.Cli.OnRequest(routes.ServerRequst, logic.ReverseHandler)
+	// 服务端反向请求（与 notify/广播统一用 ReqRegister，底层按消息类型决定是否回包）
+	svcCtx.Cli.ReqRegister(routes.ServerRequest{}, logic.ReverseHandler)
 }
 
 // OnConnect 连接建立回调。
