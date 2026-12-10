@@ -328,9 +328,7 @@ func (s *Session) readPump() {
 		_ = s.conn.SetReadDeadline(cfg.Now().Add(deadline))
 
 		if err := s.handleFrame(frameType, data); err != nil {
-			if s.srv.OnError != nil {
-				s.srv.OnError(s, err)
-			}
+			s.srv.fireOnError(s, err)
 			s.srv.logger().Warnf("session %s handle frame: %v", s.id, err)
 		}
 	}
@@ -688,7 +686,7 @@ func truncateReason(reason string) string {
 // 五、会话关闭
 // ---------------------------------------------------------------------------
 
-// DisconnectInfo 会话断开原因，由 Terminate 构造并交给 Hooks.OnDisconnect。
+// DisconnectInfo 会话断开原因，由 Terminate 构造并交给 SetOnDisconnect 注册的回调。
 type DisconnectInfo struct {
 	Code      protocol.Code // 应用层断开原因码
 	Message   string        // 应用层断开原因消息
@@ -734,9 +732,7 @@ func (s *Session) Terminate(code protocol.Code, message string) {
 		_ = s.conn.Close()
 		s.assembler.Close()
 
-		if s.srv.OnDisconnect != nil {
-			s.srv.OnDisconnect(s, DisconnectInfo{Code: code, Message: message, CloseCode: closeCode})
-		}
+		s.srv.fireOnDisconnect(s, DisconnectInfo{Code: code, Message: message, CloseCode: closeCode})
 		s.srv.metrics.ConnClose()
 	})
 }
