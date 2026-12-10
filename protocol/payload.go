@@ -220,7 +220,7 @@ func DecodeResult(format Format, b []byte) (*Result, error) {
 //	message Result { int32 code = 1; string message = 2; bytes data = 3; }
 func marshalResultProtobuf(r *Result) []byte {
 	var buf []byte
-	if r.Code != 0 {
+	if r.Code != int32(CodeOK) {
 		buf = protowire.AppendTag(buf, 1, protowire.VarintType)
 		buf = protowire.AppendVarint(buf, uint64(uint32(r.Code)))
 	}

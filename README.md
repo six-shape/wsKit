@@ -68,7 +68,7 @@ c, err := wsclient.Dial(ctx,
 )
 
 var out api.LoginResp
-err = c.RequestDecode(ctx, 1000, &api.LoginReq{Name: "tom"}, 3*time.Second, &out)
+err = c.RequestDecode(ctx, api.RouteLogin, &api.LoginReq{Name: "tom"}, 3*time.Second, &out)
 ```
 
 运行（先启动服务端）：

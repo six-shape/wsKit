@@ -540,7 +540,7 @@ func (r *Response) Decode(format protocol.Format, v any) error {
 
 // Error 把非 0 code 转为 *APIError；code=0 返回 nil。
 func (r *Response) Error() error {
-	if r == nil || r.Code == 0 {
+	if r == nil || r.Code == int32(protocol.CodeOK) {
 		return nil
 	}
 	return &APIError{Code: r.Code, Message: r.Message}
