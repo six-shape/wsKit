@@ -45,8 +45,8 @@ type Config struct {
 	WriteBufferSize int      // 写缓冲区大小
 	AllowedOrigins  []string // 允许的 Origin；空=拒绝跨域；* 仅开发放行
 	SubProtocol     string   // 握身子协议，默认 ws.v1
-	DefaultWire     string   // 默认 wire：binary（默认）| json（仅调试）
-	DefaultFormat   string   // 默认 payload 格式：protobuf（默认）| json | bson
+	Wire            string   // wire 承载方式：binary（默认）| json（仅调试）
+	Format          string   // payload 格式：protobuf（默认）| json | bson
 
 	// 协议常量
 	MaxFrameSize        int64         // 单帧最大字节数
@@ -64,7 +64,7 @@ type Config struct {
 	SendQueueSize       int           // 单连接发送队列长度
 	DispatchQueueSize   int           // 分发队列长度
 	WorkerPoolSize      int           // worker 池大小，<=0 用 CPU*2
-	DefaultOrdering     string        // 默认有序级别：global | route | none
+	Ordering            string        // 未显式声明路由的默认有序级别：global | route | none
 	KickUnauthenticated *bool         // 未登录超时是否踢出；nil=默认 true
 	LoginTimeout        time.Duration // 未登录超时时间
 	MaxConnsPerUID      int           // 单 UID 最大连接数
@@ -128,11 +128,11 @@ func (c Config) WithDefaults() Config {
 	if c.SubProtocol == "" {
 		c.SubProtocol = DefaultSubProtocol
 	}
-	if c.DefaultWire == "" {
-		c.DefaultWire = DefaultWire
+	if c.Wire == "" {
+		c.Wire = DefaultWire
 	}
-	if c.DefaultFormat == "" {
-		c.DefaultFormat = DefaultFormat
+	if c.Format == "" {
+		c.Format = DefaultFormat
 	}
 	if c.MaxFrameSize <= 0 {
 		c.MaxFrameSize = protocol.DefaultMaxFrameSize
@@ -170,8 +170,8 @@ func (c Config) WithDefaults() Config {
 	if c.WorkerPoolSize <= 0 {
 		c.WorkerPoolSize = runtime.NumCPU() * DefaultWorkerPoolFactor
 	}
-	if c.DefaultOrdering == "" {
-		c.DefaultOrdering = DefaultOrdering
+	if c.Ordering == "" {
+		c.Ordering = DefaultOrdering
 	}
 	if c.LoginTimeout <= 0 {
 		c.LoginTimeout = DefaultLoginTimeout

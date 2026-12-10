@@ -38,7 +38,7 @@ func main() {
 
 	c, err := wsclient.Dial(ctx,
 		wsclient.WithURL("ws://127.0.0.1:8080/ws"),
-		wsclient.WithFormat("json"),  // 与服务端 DefaultFormat 保持一致
+		wsclient.WithFormat("json"),  // 与服务端 Format 保持一致
 		wsclient.WithReconnect(true), // 断线自动重连（指数退避）
 		wsclient.WithHeartbeat(30*time.Second),
 	)

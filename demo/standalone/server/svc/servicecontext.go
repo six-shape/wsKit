@@ -13,7 +13,8 @@ func NewServiceContext() *ServiceContext {
 	return &ServiceContext{
 		Srv: server.New(
 			server.WithAllowedOrigins("*"), // 仅演示；生产请配置具体域名
-			server.WithFormat("json"),      // 默认 protobuf
+			server.WithWire("binary"),
+			server.WithFormat("json"), // 默认 protobuf
 		),
 	}
 }

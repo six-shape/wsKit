@@ -37,12 +37,12 @@ func WithSubProtocol(p string) Option {
 
 // WithWire 设置默认 wire（binary/json）。
 func WithWire(w string) Option {
-	return func(c *Config) { c.DefaultWire = w }
+	return func(c *Config) { c.Wire = w }
 }
 
 // WithFormat 设置默认 payload 格式（protobuf/json/bson）。
 func WithFormat(f string) Option {
-	return func(c *Config) { c.DefaultFormat = f }
+	return func(c *Config) { c.Format = f }
 }
 
 // WithMaxFrameSize 设置单帧最大字节数。
@@ -107,7 +107,7 @@ func WithWorkerPoolSize(n int) Option {
 
 // WithDefaultOrdering 设置默认有序级别（global/route/none）。
 func WithDefaultOrdering(ordering string) Option {
-	return func(c *Config) { c.DefaultOrdering = ordering }
+	return func(c *Config) { c.Ordering = ordering }
 }
 
 // WithKickUnauthenticated 设置未登录超时是否踢出。

@@ -54,8 +54,8 @@ func testServerConfig() wsserver.Config {
 	return wsserver.Config{
 		SubProtocol:         "ws.v1",
 		AllowedOrigins:      []string{"*"},
-		DefaultWire:         "binary",
-		DefaultFormat:       "json",
+		Wire:                "binary",
+		Format:              "json",
 		HeartbeatInterval:   10 * time.Second,
 		LoginTimeout:        time.Minute,
 		KickUnauthenticated: boolPtr(false),

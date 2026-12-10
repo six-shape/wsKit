@@ -3,7 +3,6 @@ package routes
 
 import "wsKit"
 
-
 // LoginReq 登录请求。
 type LoginReq struct {
 	Name string `json:"name"` // 用户名，同时作为 UID

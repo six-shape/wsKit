@@ -23,13 +23,13 @@ func (c Config) Validate() error {
 	if c.MaxDecompressSize < c.MaxPayloadBytes {
 		return fmt.Errorf("ws: MaxDecompressSize(%d) must be >= MaxPayloadBytes(%d)", c.MaxDecompressSize, c.MaxPayloadBytes)
 	}
-	if _, err := protocol.ParseWire(c.DefaultWire); err != nil {
+	if _, err := protocol.ParseWire(c.Wire); err != nil {
 		return err
 	}
-	if _, err := protocol.ParseFormat(c.DefaultFormat); err != nil {
+	if _, err := protocol.ParseFormat(c.Format); err != nil {
 		return err
 	}
-	if _, err := ParseOrdering(c.DefaultOrdering); err != nil {
+	if _, err := ParseOrdering(c.Ordering); err != nil {
 		return err
 	}
 	switch c.FragmentDropPolicy {

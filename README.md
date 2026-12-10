@@ -159,7 +159,7 @@ _ = b.Publish(server.Target{
 | `MaxChunkSize`                               | 64KiB          | 分片大小上限                              |
 | `MaxDecompressSize`                          | 128MiB         | 解压后上限                               |
 | `WorkerPoolSize`                             | CPU × 2        | 分发 worker 数                         |
-| `DefaultOrdering`                            | `global`       | 默认有序级别                              |
+| `Ordering`                                   | `global`       | 未显式声明路由的默认有序级别              |
 | `LoginTimeout`                               | 30s            | 未登录超时，默认踢出                          |
 | `MaxConnsPerUID`                             | 3              | 单 UID 连接上限，默认踢旧                     |
 | `FragmentDropPolicy`                         | `silent`       | 分片异常策略：`silent` / `error` / `close` |

@@ -25,11 +25,11 @@ func TestConfigValidate(t *testing.T) {
 		},
 		{
 			name: "bad wire",
-			cfg:  Config{DefaultWire: "text"},
+			cfg:  Config{Wire: "text"},
 		},
 		{
 			name: "bad ordering",
-			cfg:  Config{DefaultOrdering: "random"},
+			cfg:  Config{Ordering: "random"},
 		},
 		{
 			name: "bad per-route decompress",

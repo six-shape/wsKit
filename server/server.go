@@ -269,11 +269,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // negotiate 从 query 中解析 wire/format/codec，缺省使用配置默认值。
 func (s *Server) negotiate(r *http.Request) (protocol.Wire, protocol.Format, protocol.CodecType, error) {
-	wire, err := protocol.ParseWire(s.cfg.DefaultWire)
+	wire, err := protocol.ParseWire(s.cfg.Wire)
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	format, err := protocol.ParseFormat(s.cfg.DefaultFormat)
+	format, err := protocol.ParseFormat(s.cfg.Format)
 	if err != nil {
 		return 0, 0, 0, err
 	}

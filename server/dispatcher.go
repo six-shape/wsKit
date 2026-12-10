@@ -97,7 +97,7 @@ func (d *Dispatcher) Register(r Route) error {
 	}
 	// 未显式声明时按全局默认级别处理；OrderingGlobal 为零值，无法区分显式声明。
 	if r.Ordering == OrderingGlobal {
-		if o, err := ParseOrdering(d.cfg.DefaultOrdering); err == nil {
+		if o, err := ParseOrdering(d.cfg.Ordering); err == nil {
 			r.Ordering = o
 		}
 	}
