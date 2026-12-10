@@ -1,0 +1,195 @@
+# wsKit
+
+基于 Go 的 WebSocket 通信框架，提供服务端、Go 客户端 SDK 与自定义二进制协议，零框架依赖，可直接嵌入任意 HTTP 服务。
+
+## 特性
+
+- **双入口服务端**：`ListenAndServe` 独立监听，或实现 `http.Handler` 挂载到现有 HTTP 服务
+- **类型化路由**：`ReqRegister` / `RegisterHandler` 按 `RouteID` 注册；handler 返回 `(any, error)`，框架自动生成三段式响应
+- **双向请求**：客户端 → 服务端 `Request`，服务端也可通过 `Server.Request` 反向请求客户端
+- **分片与重组**：超过 `MaxChunkSize`（默认 64KiB）自动分片，CRC32 校验，重组上限默认 16MiB
+- **应用层压缩**：`none` / `flate` / `gzip` / `zstd` / `s2`，支持按 `RouteID` 覆盖策略与解压上限
+- **有序分发**：`global` / `route` / `none` 三级有序，worker 池可配置
+- **会话管理**：UID 绑定、分级标签、自定义 KV、频道（Channel）成员管理、单 UID 连接数限制与踢旧
+- **广播**：本地广播 + 基于 Redis Pub/Sub 的跨节点广播（去重、定向节点、降级）
+- **可观测性**：可注入 `Metrics` 与 `Logger`，默认 Noop
+- **可调试**：`binary`（生产）/ `json`（调试）两种 wire，`protobuf` / `json` / `bson` 三种 payload 格式
+
+## 目录结构
+
+```
+wsKit/
+├── message.go                  # 根包 ws：业务消息接口 Message
+├── protocol/                   # 协议层：帧编解码、分片、压缩、payload 序列化
+├── server/                     # 服务端：升级、会话、路由分发、压缩、广播
+│   └── broadcast/redis/        # Redis Pub/Sub 跨节点广播
+├── clients/go/                 # Go 客户端 SDK
+├── clients/TS/                 # TS 客户端 SDK（浏览器/小程序/鸿蒙）
+├── demo/                       # 可运行示例
+└── LICENSE
+```
+
+## 快速开始
+
+要求 Go 1.26.5+（见 [go.mod](go.mod)）。模块路径为 `wsKit`，从其他仓库引用时需在 `go.mod` 中用 `replace` 指向本仓库路径。
+
+### 服务端（独立进程）
+
+完整可运行示例见 [demo/standalone/server](demo/standalone/server/main.go)，按 `svc`（依赖装配）/ `routes`（路由定义：RouteID 与消息原型）/ `handlers`（路由注册与处理器适配）/ `logic`（业务逻辑）分层。核心代码：
+
+```go
+srv := server.New(server.WithFormat("json"))
+srv.ReqRegister(LoginReq{}, handleLogin) // handler 签名见示例
+log.Fatal(srv.ListenAndServe(":8080"))
+```
+
+运行：
+
+```bash
+go run ./demo/standalone/server
+```
+
+挂载到已有 HTTP 服务：
+
+```go
+mux := http.NewServeMux()
+mux.Handle("/ws", srv) // Server 实现了 http.Handler
+```
+
+### 客户端
+
+完整可运行示例见 [demo/standalone/client/main.go](demo/standalone/client/main.go)：连接、登录请求、单向通知、推送接收与服务端反向请求。核心代码：
+
+```go
+c, err := wsclient.Dial(ctx,
+	wsclient.WithURL("ws://127.0.0.1:8080/ws"),
+	wsclient.WithFormat("json"),
+	wsclient.WithReconnect(true),
+)
+
+var out loginResp
+err = c.RequestDecode(ctx, 1001, &loginReq{Name: "tom"}, 3*time.Second, &out)
+```
+
+运行（先启动服务端）：
+
+```bash
+go run ./demo/standalone/server  # 终端 1
+go run ./demo/standalone/client  # 终端 2
+```
+
+### 服务端推送与广播
+
+```go
+srv.Notify(sessionID, 2001, map[string]any{"event": "notice"})   // 单连接推送
+srv.Broadcast(2001, data)                                        // 全部已登录连接
+srv.BroadcastToUID("u1", 2001, data)                             // 指定 UID 的全部连接
+srv.BroadcastToChannel("room-1", 2001, data, "u1")               // 频道广播，排除 u1
+srv.BroadcastFilter(func(s *server.Session) bool {               // 自定义过滤
+	return s.Tier() == "vip"
+}, 2001, data)
+```
+
+### 跨节点广播（Redis）
+
+```go
+import (
+	redisbcast "wsKit/server/broadcast/redis"
+	"wsKit/protocol"
+)
+
+b, err := redisbcast.New(redisbcast.Options{
+	Addr:          "127.0.0.1:6379",
+	ChannelPrefix: "ws",
+	NodeID:        "node-1",          // 为空自动生成
+	Fallback:      server.NewLocalBroadcaster(srv), // Redis 不可用时降级
+})
+if err != nil {
+	log.Fatal(err)
+}
+defer b.Close()
+
+// 收到集群内消息后投递到本机连接
+b.Subscribe(func(t server.Target, msg *protocol.Message) {
+	srv.PublishTarget(t, msg)
+})
+
+// 发布到指定目标（NodeID 非空时只投递到该节点）
+_ = b.Publish(server.Target{
+	Kind:  server.TargetChannel,
+	Value: "room-1",
+}, msg) // msg 为已编码的 *protocol.Message
+```
+
+广播目标类型：`TargetGlobal` / `TargetChannel` / `TargetUID` / `TargetTier` / `TargetSession` / `TargetShard`，支持 `ExcludeUID` / `ExcludeSessionID` 排除发起者。
+
+## 示例（demo）
+
+| 示例 | 说明 |
+| --- | --- |
+| [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端：`svc` / `routes`（路由定义）/ `handlers`（注册与适配）/ `logic` 分层，注册登录路由、绑定 UID、打印连接生命周期 |
+| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端：连接服务端、登录请求、单向通知、接收推送与处理反向请求 |
+
+## 协议要点
+
+| 维度     | 可选值                                          | 默认         |
+| ------ | -------------------------------------------- | ---------- |
+| wire   | `binary`（二进制头 + payload）、`json`（整包 JSON，仅调试） | `binary`   |
+| format | `protobuf` / `json` / `bson`                 | `protobuf` |
+| codec  | `none` / `flate` / `gzip` / `zstd` / `s2`    | `none`     |
+| 消息类型   | `request` / `response` / `notify`            | -          |
+| 子协议    | `ws.v1`                                      | `ws.v1`    |
+
+- 帧头大端 packed 编码，基础头 10 字节，响应额外携带 `RequestSeq`（14 字节）
+- 分片消息追加 12 字节扩展头（ChunkSize / TotalSize / CRC32）
+- `RouteID < 1000` 由框架保留，业务路由请从 1000 起
+- 响应统一三段式 `code / message / data`，可通过 `WithOkResponse` / `WithErrorResponse` 定制
+
+## 主要配置
+
+服务端通过 `server.WithXxx` 选项或 `server.WithConfig(server.Config{...})` 配置，未设置项自动填充默认值：
+
+| 配置                                           | 默认值            | 说明                                  |
+| -------------------------------------------- | -------------- | ----------------------------------- |
+| `MaxConnections`                             | 10000          | 最大连接数                               |
+| `HeartbeatInterval`                          | 30s            | 心跳间隔，读超时为其 2 倍                      |
+| `MessageTimeout`                             | 30s            | 单条消息处理超时                            |
+| `MaxFrameSize`                               | 128KiB         | 单帧上限                                |
+| `MaxPayloadBytes`                            | 16MiB          | 重组后消息上限                             |
+| `MaxChunkSize`                               | 64KiB          | 分片大小上限                              |
+| `MaxDecompressSize`                          | 128MiB         | 解压后上限                               |
+| `WorkerPoolSize`                             | CPU × 2        | 分发 worker 数                         |
+| `DefaultOrdering`                            | `global`       | 默认有序级别                              |
+| `LoginTimeout`                               | 30s            | 未登录超时，默认踢出                          |
+| `MaxConnsPerUID`                             | 3              | 单 UID 连接上限，默认踢旧                     |
+| `FragmentDropPolicy`                         | `silent`       | 分片异常策略：`silent` / `error` / `close` |
+| `Compression.MinSize`                        | 1024           | 小于该字节数不压缩                           |
+| `Broadcast.BatchSize/Concurrency/RatePerSec` | 100 / 4 / 2000 | 广播批量与限速                             |
+
+## 消息流
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    participant H as Handler
+    C->>S: request(RouteID, Seq, payload)
+    S->>S: 分片重组 / 解压 / 反序列化
+    S->>H: Handler(ctx, session, req)
+    H-->>S: (resp, err)
+    S-->>C: response(RouteID, RequestSeq, code/message/data)
+```
+
+## 测试
+
+```bash
+go build ./...
+go vet ./...
+go test ./...
+```
+
+Redis 广播测试使用 [miniredis](https://github.com/alicebob/miniredis)，无需本地 Redis。
+
+## License
+
+[MIT](LICENSE) © 2026 SixShape
