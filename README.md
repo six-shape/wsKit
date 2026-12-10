@@ -58,7 +58,7 @@ mux.Handle("/ws", srv) // Server 实现了 http.Handler
 
 ### 客户端
 
-完整可运行示例见 [demo/standalone/client/main.go](demo/standalone/client/main.go)：连接、protobuf 登录请求、单向通知、接收服务端反向请求与广播推送。核心代码：
+完整可运行示例见 [demo/standalone/client/main.go](demo/standalone/client/main.go)：同一进程启动 3 个客户端（tom / jerry / spike）分别登录，演示通知、全局广播、定向广播、频道广播与反向请求。核心代码：
 
 ```go
 c, err := wsclient.Dial(ctx,
@@ -88,7 +88,7 @@ out := resp.Object.(*LoginResp)
 
 ```bash
 go run ./demo/standalone/server  # 终端 1
-go run ./demo/standalone/client  # 终端 2
+go run ./demo/standalone/client  # 终端 2（同一进程内启动 tom / jerry / spike 三个连接）
 ```
 
 ### 服务端推送与广播
@@ -140,8 +140,8 @@ _ = b.Publish(server.Target{
 
 | 示例 | 说明 |
 | --- | --- |
-| [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端（binary wire + protobuf）：`svc` / `routes`（RouteID 与消息原型）/ `handlers`（注册与适配）/ `logic` 分层，含登录、单向通知、登录后主动广播 |
-| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端（protobuf），与服务端一致的 `svc` / `routes`（RouteID 与推送消息原型）/ `handlers`（注册与适配）/ `logic` 分层：登录、单向通知、按原型接收广播推送 |
+| [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端（binary wire + protobuf）：`svc` / `routes`（RouteID 与消息原型）/ `handlers`（注册与适配）/ `logic` 分层，含登录、单向通知、登录后主动下发通知与全局/定向/频道广播 |
+| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端（protobuf），`conn`（连接与登录信息缓存）/ `routes`（RouteID 与推送消息原型）/ `handlers`（注册与适配）/ `logic` 分层：同一进程启动 tom / jerry / spike 三个客户端，演示登录、单向通知、接收通知/三类广播/反向请求；服务端定向广播只选 tom、jerry |
 | [demo/standalone/api](demo/standalone/api/messages.proto) | 示例 protobuf 消息定义；`messages.pb.go` 已生成并提交 |
 
 重新生成 protobuf 代码：

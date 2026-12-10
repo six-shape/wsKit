@@ -15,6 +15,9 @@ import (
 // DemoChannel 演示用频道 ID，服务启动时创建，登录后自动加入。
 const DemoChannel = "demo-room"
 
+// selectiveUIDs 演示定向广播的选中目标：只推给其中两个客户端。
+var selectiveUIDs = []string{"tom", "jerry"}
+
 // PushOnLogin 登录后由服务端主动下发各类消息：单向通知、全局广播、定向广播、频道广播。
 func PushOnLogin(svcCtx *svc.ServiceContext, sess *server.Session) error {
 	uid := sess.UID()
@@ -33,13 +36,17 @@ func PushOnLogin(svcCtx *svc.ServiceContext, sess *server.Session) error {
 	}
 	log.Printf("broadcast all uid=%s text=%q -> %d sessions", uid, allMsg.Text, n)
 
-	// 定向 UID 广播
-	uidMsg := &api.BroadcastMsg{FromUid: uid, Text: "hi " + uid, SentUnix: now}
-	n, err = svcCtx.Srv.BroadcastToUID(uid, api.ServerBroadcastToUids, uidMsg)
-	if err != nil {
-		return fmt.Errorf("broadcast to uids: %w", err)
+	// 定向 UID 广播：只选其中两个客户端
+	total := 0
+	for _, target := range selectiveUIDs {
+		uidMsg := &api.BroadcastMsg{FromUid: uid, Text: "hi " + target, SentUnix: now}
+		n, err := svcCtx.Srv.BroadcastToUID(target, api.ServerBroadcastToUids, uidMsg)
+		if err != nil {
+			return fmt.Errorf("broadcast to uids: %w", err)
+		}
+		total += n
 	}
-	log.Printf("broadcast to uids uid=%s -> %d sessions", uid, n)
+	log.Printf("broadcast to uids %v -> %d sessions", selectiveUIDs, total)
 
 	// 频道广播：先加入演示频道
 	if err := svcCtx.Srv.JoinChannel(DemoChannel, sess); err != nil && !errors.Is(err, server.ErrChannelNotFound) {

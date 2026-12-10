@@ -1,4 +1,3 @@
-// Package logic 实现演示客户端的业务动作，不感知路由注册与协议编解码。
 package logic
 
 import (
@@ -8,15 +7,15 @@ import (
 	"time"
 
 	"wsKit/demo/standalone/api"
+	"wsKit/demo/standalone/client/conn"
 	"wsKit/demo/standalone/client/routes"
-	"wsKit/demo/standalone/client/svc"
 )
 
-// Login 发送 protobuf 登录请求，按已注册的响应结构解码并输出问候语。
-func Login(ctx context.Context, svcCtx *svc.ServiceContext) error {
+// Login 以缓存中的客户端名称发送 protobuf 登录请求，按已注册的响应结构解码并输出问候语。
+func Login(ctx context.Context, cctx *conn.Client) error {
 	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	resp, err := svcCtx.Cli.Request(reqCtx, api.ClientLogin, &api.LoginReq{Name: "tom"})
+	resp, err := cctx.Cli.Request(reqCtx, api.ClientLogin, &api.LoginReq{Name: cctx.Name})
 	if err != nil {
 		return fmt.Errorf("login: %w", err)
 	}
@@ -28,6 +27,6 @@ func Login(ctx context.Context, svcCtx *svc.ServiceContext) error {
 	if !ok || out == nil {
 		return fmt.Errorf("login: unexpected response object %T", resp.Object)
 	}
-	log.Println("login ok:", out.Greeting)
+	log.Printf("[%s] login ok: %s", cctx.Name, out.Greeting)
 	return nil
 }

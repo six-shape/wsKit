@@ -4,31 +4,30 @@ package handlers
 import (
 	"log"
 
+	"wsKit/demo/standalone/client/conn"
 	"wsKit/demo/standalone/client/logic"
 	"wsKit/demo/standalone/client/routes"
-	"wsKit/demo/standalone/client/svc"
 
 	wsclient "wsKit/clients/go"
 )
 
 // RegisterHandlers 注册连接生命周期回调、推送路由与反向请求处理器；
-// 非法或重复注册会 panic（启动期即暴露）。
-func RegisterHandlers(svcCtx *svc.ServiceContext) {
+// 客户端名称等连接信息由 conn.Client 缓存，非法或重复注册会 panic（启动期即暴露）。
+func RegisterHandlers(cctx *conn.Client) {
 	/*** 连接生命周期回调（仅启动前注册一次） ***/
-	svcCtx.Cli.OnConnect(OnConnect)
-	svcCtx.Cli.OnDisconnect(OnDisconnect)
+	cctx.Cli.OnConnect(OnConnect)
+	cctx.Cli.OnDisconnect(OnDisconnect)
 
 	/************** 注册响应结构 **************/
 	// 声明登录响应结构：Request 依赖该注册自动解码到 resp.Object
-	svcCtx.Cli.RespRegister(routes.LoginResp{})
+	cctx.Cli.RespRegister(routes.LoginResp{})
 
 	/************** 注册服务端request/notify/broadcast结构 **************/
-	svcCtx.Cli.ReqRegister(routes.ServerRequest{}, logic.ReverseHandler)
-	svcCtx.Cli.ReqRegister(routes.NotifyMsg{}, logic.NotifyHandler)
-	svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler)
-	svcCtx.Cli.ReqRegister(routes.BroadcastToUidsMsg{}, logic.BroadcastToUidsHandler)
-	svcCtx.Cli.ReqRegister(routes.BroadcastToChannelMsg{}, logic.BroadcastToChannelHandler)
-
+	cctx.Cli.ReqRegister(routes.ServerRequest{}, logic.ReverseHandler(cctx))
+	cctx.Cli.ReqRegister(routes.NotifyMsg{}, logic.NotifyHandler(cctx))
+	cctx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler(cctx))
+	cctx.Cli.ReqRegister(routes.BroadcastToUidsMsg{}, logic.BroadcastToUidsHandler(cctx))
+	cctx.Cli.ReqRegister(routes.BroadcastToChannelMsg{}, logic.BroadcastToChannelHandler(cctx))
 }
 
 // OnConnect 连接建立回调。
