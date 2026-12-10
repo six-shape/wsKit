@@ -64,6 +64,7 @@ type Options struct {
 	MinBackoff        time.Duration // 最小重连退避，默认 500ms
 	MaxBackoff        time.Duration // 最大重连退避，默认 30s
 	DialTimeout       time.Duration // 拨号超时，默认 10s
+	RequestTimeout    time.Duration // 请求默认超时，ctx 无 deadline 时生效，默认 5s
 	SendQueueSize     int           // 发送队列长度，默认 256
 	MaxChunkSize      int           // 分片大小上限，默认 64KiB
 	MaxDecompressSize int           // 解压上限，默认 128MiB
@@ -179,6 +180,9 @@ func (o Options) WithDefaults() Options {
 	}
 	if o.DialTimeout <= 0 {
 		o.DialTimeout = DefaultDialTimeout
+	}
+	if o.RequestTimeout <= 0 {
+		o.RequestTimeout = DefaultRequestTimeout
 	}
 	if o.SendQueueSize <= 0 {
 		o.SendQueueSize = DefaultSendQueueSize
@@ -539,6 +543,7 @@ func (r *Response) Decode(format protocol.Format, v any) error {
 }
 
 // Error 把非 0 code 转为 *APIError；code=0 返回 nil。
+// SDK 不会自动调用该方法，业务需要判断应用层错误时自行调用。
 func (r *Response) Error() error {
 	if r == nil || r.Code == int32(protocol.CodeOK) {
 		return nil
@@ -565,30 +570,19 @@ type requestResult struct {
 	err  error
 }
 
-// Request 发送 request 并等待 response；timeout 可选，缺省或 <=0 时使用默认 5s。
+// Request 发送 request 并等待 response；超时/取消由 ctx 控制，ctx 无 deadline 时
+// 使用配置的 RequestTimeout（默认 5s）。
 //
-// 服务端 code!=0 时返回 *APIError；成功时若该 RouteID 已通过 RespRegister
-// 声明响应类型，则自动解码到 resp.Object，否则返回原始 Response（Data 可自行 Decode）。
-func (c *Client) Request(ctx context.Context, routeID uint16, req any, timeout ...time.Duration) (*Response, error) {
-	wait := DefaultRequestTimeout
-	if len(timeout) > 0 && timeout[0] > 0 {
-		wait = timeout[0]
-	}
-	resp, err := c.request(ctx, routeID, req, wait)
-	if err != nil {
-		return nil, err
-	}
-	if err := resp.Error(); err != nil {
-		return nil, err
-	}
-	return resp, nil
-}
-
-// request 发送请求并等待响应，按 RespRegister 声明自动解码到 Response.Object。
-func (c *Client) request(ctx context.Context, routeID uint16, req any, wait time.Duration) (*Response, error) {
+// 只要收到 response 就返回 Response，不拦截应用层错误码：业务通过 resp.Code /
+// resp.Message / resp.Error() 自行判断处理。返回的 error 仅表示传输失败、超时、
+// 连接关闭或响应解码失败等 SDK 层错误。
+//
+// 若该 RouteID 已通过 RespRegister 声明响应类型，则自动解码到 resp.Object，
+// 否则返回原始 Response（Data 可自行 Decode）。
+func (c *Client) Request(ctx context.Context, routeID uint16, req any) (*Response, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, wait)
+		ctx, cancel = context.WithTimeout(ctx, c.opts.RequestTimeout)
 		defer cancel()
 	}
 
@@ -606,8 +600,6 @@ func (c *Client) request(ctx context.Context, routeID uint16, req any, wait time
 		return nil, err
 	}
 
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
 	select {
 	case res := <-ch:
 		if res.err != nil {
@@ -626,9 +618,6 @@ func (c *Client) request(ctx context.Context, routeID uint16, req any, wait time
 			}
 		}
 		return resp, nil
-	case <-timer.C:
-		c.pending.Delete(seq)
-		return nil, context.DeadlineExceeded
 	case <-ctx.Done():
 		c.pending.Delete(seq)
 		return nil, ctx.Err()

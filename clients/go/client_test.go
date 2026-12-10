@@ -121,7 +121,7 @@ func TestServerRequestToClient(t *testing.T) {
 		t.Fatal("server has no session")
 	}
 
-	resp, err := srv.Request(ctx, sessionID, 5001, &testReq{Name: "x"}, 3*time.Second)
+	resp, err := srv.Request(ctx, sessionID, 5001, &testReq{Name: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestClientCustomReplyResponse(t *testing.T) {
 
 	sessionID := waitSessionID(t, srv)
 
-	resp, err := srv.Request(ctx, sessionID, 5001, &clientReq{Name: "x"}, 3*time.Second)
+	resp, err := srv.Request(ctx, sessionID, 5001, &clientReq{Name: "x"})
 	if err != nil {
 		t.Fatalf("ok request: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestClientCustomReplyResponse(t *testing.T) {
 		t.Fatalf("ok data = %+v", okData)
 	}
 
-	resp, err = srv.Request(ctx, sessionID, 5002, &clientErrReq{}, 3*time.Second)
+	resp, err = srv.Request(ctx, sessionID, 5002, &clientErrReq{})
 	if err != nil {
 		t.Fatalf("error request: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestClientRespRegister(t *testing.T) {
 		t.Fatalf("resp register: %v", err)
 	}
 
-	resp, err := c.Request(ctx, 1001, &testReq{Name: "alice"}, 3*time.Second)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: "alice"})
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
@@ -260,7 +260,7 @@ func TestClientRequestResponse(t *testing.T) {
 	}
 	defer c.Close()
 
-	resp, err := c.Request(ctx, 1001, &testReq{Name: "alice"}, 3*time.Second)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: "alice"})
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
@@ -285,8 +285,8 @@ func (e codedTestErr) Error() string { return e.msg }
 func (e codedTestErr) Code() int32   { return e.code }
 func (e codedTestErr) Msg() string   { return e.msg }
 
-// Request 按 RespRegister 声明自动解码；服务端非 0 code 转为 *APIError。
-func TestClientRequestAutoDecodeAndAPIError(t *testing.T) {
+// Request 按 RespRegister 声明自动解码；应用层非 0 code 不拦截，由业务自行判断。
+func TestClientRequestAutoDecodeAndCode(t *testing.T) {
 	badRoute := wsserver.Route{
 		ID:     1002,
 		NewReq: func() any { return &testReq{} },
@@ -308,7 +308,7 @@ func TestClientRequestAutoDecodeAndAPIError(t *testing.T) {
 		t.Fatalf("resp register: %v", err)
 	}
 
-	resp, err := c.Request(ctx, 1001, &testReq{Name: "bob"}, 3*time.Second)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: "bob"})
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
@@ -317,10 +317,15 @@ func TestClientRequestAutoDecodeAndAPIError(t *testing.T) {
 		t.Fatalf("greeting = %v", resp.Object)
 	}
 
-	_, err = c.Request(ctx, 1002, &testReq{}, 3*time.Second)
-	var apiErr *wsclient.APIError
-	if !errors.As(err, &apiErr) || apiErr.Code != 4001 {
-		t.Fatalf("api error = %v", err)
+	resp, err = c.Request(ctx, 1002, &testReq{})
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if resp.Code != 4001 || resp.Message != "bad request" {
+		t.Fatalf("code = %d, message = %q", resp.Code, resp.Message)
+	}
+	if apiErr := resp.Error(); apiErr == nil {
+		t.Fatal("resp.Error() = nil, want code 4001")
 	}
 }
 
@@ -346,7 +351,7 @@ func TestClientNotify(t *testing.T) {
 	pushed := make(chan []byte, 1)
 	c.On(2001, func(payload []byte) { pushed <- payload })
 
-	if _, err := c.Request(ctx, 1001, &testReq{Name: "x"}, 3*time.Second); err != nil {
+	if _, err := c.Request(ctx, 1001, &testReq{Name: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -388,7 +393,7 @@ func TestClientDecompressAndFragment(t *testing.T) {
 	defer c.Close()
 
 	name := strings.Repeat("x", 500)
-	resp, err := c.Request(ctx, 1001, &testReq{Name: name}, 5*time.Second)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +431,7 @@ func TestClientCompression(t *testing.T) {
 	}
 	defer c.Close()
 
-	resp, err := c.Request(ctx, 1001, &testReq{Name: strings.Repeat("y", 2000)}, 5*time.Second)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: strings.Repeat("y", 2000)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +492,7 @@ func TestClientReconnect(t *testing.T) {
 	}
 	defer c.Close()
 
-	if _, err := c.Request(ctx, 1001, &testReq{Name: "before"}, 3*time.Second); err != nil {
+	if _, err := c.Request(ctx, 1001, &testReq{Name: "before"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -511,7 +516,7 @@ func TestClientReconnect(t *testing.T) {
 
 	var lastErr error
 	for time.Now().Before(deadline) {
-		resp, err := c.Request(ctx, 1001, &testReq{Name: "after"}, 2*time.Second)
+		resp, err := c.Request(ctx, 1001, &testReq{Name: "after"})
 		if err == nil && resp.Code == 0 {
 			return
 		}

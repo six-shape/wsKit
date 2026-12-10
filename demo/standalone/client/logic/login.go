@@ -14,8 +14,14 @@ import (
 
 // Login 发送 protobuf 登录请求，按已注册的响应结构解码并输出问候语。
 func Login(ctx context.Context, svcCtx *svc.ServiceContext) error {
-	resp, err := svcCtx.Cli.Request(ctx, routes.RouteLogin, &api.LoginReq{Name: "tom"}, 3*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	resp, err := svcCtx.Cli.Request(reqCtx, routes.RouteLogin, &api.LoginReq{Name: "tom"})
 	if err != nil {
+		return fmt.Errorf("login: %w", err)
+	}
+	// SDK 不拦截应用层错误码，由业务自行判断。
+	if err := resp.Error(); err != nil {
 		return fmt.Errorf("login: %w", err)
 	}
 	out, ok := resp.Object.(*routes.LoginResp)

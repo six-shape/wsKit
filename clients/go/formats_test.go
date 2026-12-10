@@ -68,7 +68,7 @@ func TestClientWireFormatMatrix(t *testing.T) {
 				defer c.Close()
 
 				if format == "protobuf" {
-					resp, err := c.Request(ctx, 1002, wrapperspb.String("proto"), 3*time.Second)
+					resp, err := c.Request(ctx, 1002, wrapperspb.String("proto"))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -82,7 +82,7 @@ func TestClientWireFormatMatrix(t *testing.T) {
 					return
 				}
 
-				resp, err := c.Request(ctx, 1001, &testReq{Name: format}, 3*time.Second)
+				resp, err := c.Request(ctx, 1001, &testReq{Name: format})
 				if err != nil {
 					t.Fatal(err)
 				}

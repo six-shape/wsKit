@@ -72,9 +72,19 @@ if err := c.RespRegister(LoginResp{}); err != nil {
 	log.Fatal(err)
 }
 
-resp, err := c.Request(ctx, api.RouteLogin, &api.LoginReq{Name: "tom"}, 3*time.Second)
+reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+defer cancel()
+resp, err := c.Request(reqCtx, api.RouteLogin, &api.LoginReq{Name: "tom"})
+if err != nil {
+    log.Fatal(err) // 仅传输/超时/关闭等 SDK 层错误
+}
+if err := resp.Error(); err != nil {
+    log.Printf("business error: %v", err) // 应用层错误码由业务自行处理
+}
 out := resp.Object.(*LoginResp)
 ```
+
+客户端请求默认超时可通过 `wsclient.WithRequestTimeout(d)` 或 `Options.RequestTimeout` 配置，仅在 ctx 无 deadline 时生效，未配置时默认 5s。
 
 运行（先启动服务端）：
 
@@ -174,6 +184,7 @@ protoc -I . --go_out=. --go_opt=module=wsKit demo/standalone/api/messages.proto
 | `WorkerPoolSize`                             | CPU × 2        | 分发 worker 数                         |
 | `Ordering`                                   | `global`       | 未显式声明路由的默认有序级别              |
 | `LoginTimeout`                               | 30s            | 未登录超时，默认踢出                          |
+| `RequestTimeout`                             | 5s             | 反向请求默认超时，ctx 无 deadline 时生效        |
 | `MaxConnsPerUID`                             | 3              | 单 UID 连接上限，默认踢旧                     |
 | `FragmentDropPolicy`                         | `silent`       | 分片异常策略：`silent` / `error` / `close` |
 | `Compression.MinSize`                        | 1024           | 小于该字节数不压缩                           |

@@ -29,6 +29,7 @@ const (
 	DefaultWorkerPoolFactor     = 2                         // worker 数 = CPU × 该系数
 	DefaultOrdering             = consts.OrderingGlobal     // 默认有序级别
 	DefaultLoginTimeout         = 30 * time.Second          // 未登录超时
+	DefaultRequestTimeout       = 5 * time.Second           // 反向请求默认超时
 	DefaultKickUnauthenticated  = true                      // 未登录超时踢出
 	DefaultKickOldOnNew         = true                      // 超限踢旧连接
 	DefaultMaxConnsPerUID       = 3                         // 单 UID 最大连接数
@@ -68,6 +69,7 @@ type Config struct {
 	Ordering            string        // 未显式声明路由的默认有序级别：global | route | none
 	KickUnauthenticated *bool         // 未登录超时是否踢出；nil=默认 true
 	LoginTimeout        time.Duration // 未登录超时时间
+	RequestTimeout      time.Duration // 反向请求默认超时；<=0 用默认 5s
 	MaxConnsPerUID      int           // 单 UID 最大连接数
 	KickOldOnNew        *bool         // 超限时是否踢掉旧连接；nil=默认 true
 
@@ -176,6 +178,9 @@ func (c Config) WithDefaults() Config {
 	}
 	if c.LoginTimeout <= 0 {
 		c.LoginTimeout = DefaultLoginTimeout
+	}
+	if c.RequestTimeout <= 0 {
+		c.RequestTimeout = DefaultRequestTimeout
 	}
 	if c.KickUnauthenticated == nil {
 		v := DefaultKickUnauthenticated

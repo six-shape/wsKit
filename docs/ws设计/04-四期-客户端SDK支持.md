@@ -56,6 +56,7 @@ type Options struct {
     MinBackoff        time.Duration // 默认 500ms
     MaxBackoff        time.Duration // 默认 30s
     DialTimeout       time.Duration // 默认 10s
+    RequestTimeout    time.Duration // 请求默认超时，ctx 无 deadline 时生效，默认 5s
     SendQueueSize     int           // 默认 256
     MaxChunkSize      int           // 默认 64KiB
     MaxDecompressSize int           // 默认 128MiB
@@ -73,8 +74,8 @@ type DisconnectInfo struct {
 c, err := wsclient.Dial(ctx, Options{...})
 defer c.Close()
 
-// req-resp
-resp, err := c.Request(ctx, 1001, &demo.ListReq{Page: 1}, 5*time.Second)
+// req-resp（超时通过 ctx 控制）
+resp, err := c.Request(ctx, 1001, &demo.ListReq{Page: 1})
 
 // notify
 c.On(2001, func(payload []byte) { /* ... */ })

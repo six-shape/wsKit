@@ -517,16 +517,20 @@ type pendingResponse struct {
 	ch        chan *protocol.Result // 响应接收通道，缓冲 1
 }
 
-// Request 向指定客户端发起 request 并等待其 response；timeout 可选，默认 5s。
-// 客户端需通过 OnRequest 注册对应 RouteID 的处理器。
-func (s *Server) Request(ctx context.Context, sessionID string, routeID uint16, body any, timeout ...time.Duration) (*Response, error) {
+// Request 向指定客户端发起 request 并等待其 response；超时/取消由 ctx 控制，
+// ctx 无 deadline 时使用配置的 RequestTimeout（默认 5s）。客户端需通过 OnRequest 注册对应 RouteID 的处理器。
+//
+// 收到 response 即返回 Response，不拦截应用层错误码（Code/Message 由业务自行判断）；
+// 返回的 error 仅表示会话不存在、发送失败、超时或响应解码失败等 SDK 层错误。
+func (s *Server) Request(ctx context.Context, sessionID string, routeID uint16, body any) (*Response, error) {
 	sess, ok := s.Session(sessionID)
 	if !ok {
 		return nil, ErrSessionNotFound
 	}
-	wait := 5 * time.Second
-	if len(timeout) > 0 && timeout[0] > 0 {
-		wait = timeout[0]
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.cfg.RequestTimeout)
+		defer cancel()
 	}
 
 	payload, err := marshalPayload(sess.Format(), body)
@@ -543,8 +547,6 @@ func (s *Server) Request(ctx context.Context, sessionID string, routeID uint16, 
 		return nil, ErrRequestSendFailed
 	}
 
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
 	select {
 	case result := <-ch:
 		resp := &Response{Code: result.Code, Message: result.Message, Data: result.Data}
@@ -560,8 +562,6 @@ func (s *Server) Request(ctx context.Context, sessionID string, routeID uint16, 
 			}
 		}
 		return resp, nil
-	case <-timer.C:
-		return nil, context.DeadlineExceeded
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

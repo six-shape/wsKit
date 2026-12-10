@@ -73,6 +73,11 @@ func WithDialTimeout(d time.Duration) Option {
 	return func(o *Options) { o.DialTimeout = d }
 }
 
+// WithRequestTimeout 设置请求默认超时，ctx 无 deadline 时生效。
+func WithRequestTimeout(d time.Duration) Option {
+	return func(o *Options) { o.RequestTimeout = d }
+}
+
 // WithSendQueueSize 设置发送队列长度。
 func WithSendQueueSize(n int) Option {
 	return func(o *Options) { o.SendQueueSize = n }

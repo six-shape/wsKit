@@ -120,6 +120,11 @@ func WithLoginTimeout(d time.Duration) Option {
 	return func(c *Config) { c.LoginTimeout = d }
 }
 
+// WithRequestTimeout 设置反向请求默认超时，ctx 无 deadline 时生效。
+func WithRequestTimeout(d time.Duration) Option {
+	return func(c *Config) { c.RequestTimeout = d }
+}
+
 // WithMaxConnsPerUID 设置单 UID 最大连接数。
 func WithMaxConnsPerUID(n int) Option {
 	return func(c *Config) { c.MaxConnsPerUID = n }
