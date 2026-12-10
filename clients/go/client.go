@@ -567,14 +567,25 @@ type requestResult struct {
 
 // Request 发送 request 并等待 response；timeout 可选，缺省或 <=0 时使用默认 5s。
 //
-// 返回原始 *Response，不处理业务错误码：调用方需自行检查 resp.Error()。
-// 仅当该 RouteID 已通过 RespRegister 声明响应类型时，才会把 Result.data
-// 自动解码到 resp.Object；需要按次解码时使用 RequestDecode。
+// 服务端 code!=0 时返回 *APIError；成功时若该 RouteID 已通过 RespRegister
+// 声明响应类型，则自动解码到 resp.Object，否则返回原始 Response（Data 可自行 Decode）。
 func (c *Client) Request(ctx context.Context, routeID uint16, req any, timeout ...time.Duration) (*Response, error) {
 	wait := DefaultRequestTimeout
 	if len(timeout) > 0 && timeout[0] > 0 {
 		wait = timeout[0]
 	}
+	resp, err := c.request(ctx, routeID, req, wait)
+	if err != nil {
+		return nil, err
+	}
+	if err := resp.Error(); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// request 发送请求并等待响应，按 RespRegister 声明自动解码到 Response.Object。
+func (c *Client) request(ctx context.Context, routeID uint16, req any, wait time.Duration) (*Response, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, wait)
@@ -625,23 +636,6 @@ func (c *Client) Request(ctx context.Context, routeID uint16, req any, timeout .
 		c.pending.Delete(seq)
 		return nil, ErrClientClosed
 	}
-}
-
-// RequestDecode 发送请求并把 Result.data 解码到 out；服务端 code!=0 时返回 *APIError。
-//
-// 与 Request 的分工：无需 RespRegister，按调用方提供的 out 解码，并自动处理业务错误码。
-func (c *Client) RequestDecode(ctx context.Context, routeID uint16, req any, timeout time.Duration, out any) error {
-	resp, err := c.Request(ctx, routeID, req, timeout)
-	if err != nil {
-		return err
-	}
-	if err := resp.Error(); err != nil {
-		return err
-	}
-	if out == nil {
-		return nil
-	}
-	return resp.Decode(c.format, out)
 }
 
 // Notify 向服务端发送 1 对 1 单向推送。

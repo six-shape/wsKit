@@ -67,8 +67,13 @@ c, err := wsclient.Dial(ctx,
 	wsclient.WithReconnect(true),
 )
 
-var out api.LoginResp
-err = c.RequestDecode(ctx, api.RouteLogin, &api.LoginReq{Name: "tom"}, 3*time.Second, &out)
+// 启动前声明响应结构（示例见 demo/standalone/client/routes）
+if err := c.RespRegister(LoginResp{}); err != nil {
+	log.Fatal(err)
+}
+
+resp, err := c.Request(ctx, api.RouteLogin, &api.LoginReq{Name: "tom"}, 3*time.Second)
+out := resp.Object.(*LoginResp)
 ```
 
 运行（先启动服务端）：

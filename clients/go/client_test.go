@@ -285,8 +285,8 @@ func (e codedTestErr) Error() string { return e.msg }
 func (e codedTestErr) Code() int32   { return e.code }
 func (e codedTestErr) Msg() string   { return e.msg }
 
-// RequestDecode 直接返回业务数据；服务端非 0 code 转为 *APIError。
-func TestClientRequestDecode(t *testing.T) {
+// Request 按 RespRegister 声明自动解码；服务端非 0 code 转为 *APIError。
+func TestClientRequestAutoDecodeAndAPIError(t *testing.T) {
 	badRoute := wsserver.Route{
 		ID:     1002,
 		NewReq: func() any { return &testReq{} },
@@ -304,15 +304,20 @@ func TestClientRequestDecode(t *testing.T) {
 	}
 	defer c.Close()
 
-	var got testResp
-	if err := c.RequestDecode(ctx, 1001, &testReq{Name: "bob"}, 3*time.Second, &got); err != nil {
-		t.Fatalf("request decode: %v", err)
-	}
-	if got.Greeting != "hello bob" {
-		t.Fatalf("greeting = %q", got.Greeting)
+	if err := c.RespRegister(clientResp{}); err != nil {
+		t.Fatalf("resp register: %v", err)
 	}
 
-	err = c.RequestDecode(ctx, 1002, &testReq{}, 3*time.Second, nil)
+	resp, err := c.Request(ctx, 1001, &testReq{Name: "bob"}, 3*time.Second)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	got, ok := resp.Object.(*clientResp)
+	if !ok || got.Greeting != "hello bob" {
+		t.Fatalf("greeting = %v", resp.Object)
+	}
+
+	_, err = c.Request(ctx, 1002, &testReq{}, 3*time.Second)
 	var apiErr *wsclient.APIError
 	if !errors.As(err, &apiErr) || apiErr.Code != 4001 {
 		t.Fatalf("api error = %v", err)

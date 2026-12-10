@@ -18,6 +18,11 @@ func RegisterHandlers(svcCtx *svc.ServiceContext) error {
 	svcCtx.Cli.OnConnect(OnConnect)
 	svcCtx.Cli.OnDisconnect(OnDisconnect)
 
+	// 声明登录响应结构：Request 依赖该注册自动解码到 resp.Object
+	if err := svcCtx.Cli.RespRegister(routes.LoginResp{}); err != nil {
+		return fmt.Errorf("register login response route %d: %w", routes.RouteLogin, err)
+	}
+
 	// 服务端广播推送（按消息原型自动解码）
 	if err := svcCtx.Cli.ReqRegister(routes.BroadcastMsg{}, logic.BroadcastHandler); err != nil {
 		return fmt.Errorf("register broadcast push route %d: %w", routes.RouteBroadcastPush, err)
