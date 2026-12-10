@@ -328,7 +328,9 @@ func (s *Session) readPump() {
 		_ = s.conn.SetReadDeadline(cfg.Now().Add(deadline))
 
 		if err := s.handleFrame(frameType, data); err != nil {
-			s.srv.fireOnError(s, err)
+			if s.srv.onError != nil {
+				s.srv.onError(s, err)
+			}
 			s.srv.logger().Warnf("session %s handle frame: %v", s.id, err)
 		}
 	}
@@ -732,7 +734,9 @@ func (s *Session) Terminate(code protocol.Code, message string) {
 		_ = s.conn.Close()
 		s.assembler.Close()
 
-		s.srv.fireOnDisconnect(s, DisconnectInfo{Code: code, Message: message, CloseCode: closeCode})
+		if s.srv.onDisconnect != nil {
+			s.srv.onDisconnect(s, DisconnectInfo{Code: code, Message: message, CloseCode: closeCode})
+		}
 		s.srv.metrics.ConnClose()
 	})
 }

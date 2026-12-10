@@ -12,7 +12,7 @@ import (
 
 // RegisterHandlers 注册连接生命周期回调与全部业务路由。
 func RegisterHandlers(svcCtx *svc.ServiceContext) error {
-	/*** 连接生命周期回调 ***/
+	/*** 连接生命周期回调（仅启动前注册一次） ***/
 	svcCtx.Srv.SetOnConnect(OnConnect)
 	svcCtx.Srv.SetOnDisconnect(OnDisconnect)
 	svcCtx.Srv.SetOnError(OnError)

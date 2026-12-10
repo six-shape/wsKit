@@ -24,7 +24,7 @@ import (
 
 // Server 是零 go-zero 依赖的 WS 服务端，支持 ListenAndServe 与 ServeHTTP 两种入口。
 type Server struct {
-	hooks                         // 连接生命周期钩子，通过 SetOnXxx 注册
+	hooks                         // 连接生命周期钩子，通过 SetOnXxx 在启动前注册
 	cfg        Config             // 生效配置（已填充默认值）
 	cfgErr     error              // 配置校验错误，非 nil 时拒绝升级
 	upgrader   websocket.Upgrader // WebSocket 升级器
@@ -43,67 +43,30 @@ type Server struct {
 	respFactories sync.Map // routeID -> func() ws.Message，声明我端请求的响应类型
 }
 
-// hooks 连接生命周期钩子，读写锁保护，支持启动前或运行期动态注册。
+// hooks 连接生命周期钩子；通过 SetOnXxx 注册，须在启动前完成，均允许为 nil。
 type hooks struct {
-	mu           sync.RWMutex                   // 保护以下回调
 	onConnect    func(*Session)                 // 连接建立后回调
 	onDisconnect func(*Session, DisconnectInfo) // 连接断开后回调
 	onError      func(*Session, error)          // 处理入站帧出错时回调
 }
 
-// SetOnConnect 注册连接建立回调；fn 为 nil 时取消注册。
+// SetOnConnect 注册连接建立回调；须在 ListenAndServe/ServeHTTP 之前调用一次。
 func (s *Server) SetOnConnect(fn func(*Session)) {
-	s.hooks.mu.Lock()
-	s.hooks.onConnect = fn
-	s.hooks.mu.Unlock()
+	s.onConnect = fn
 }
 
-// SetOnDisconnect 注册连接断开回调；fn 为 nil 时取消注册。
+// SetOnDisconnect 注册连接断开回调；须在 ListenAndServe/ServeHTTP 之前调用一次。
 func (s *Server) SetOnDisconnect(fn func(*Session, DisconnectInfo)) {
-	s.hooks.mu.Lock()
-	s.hooks.onDisconnect = fn
-	s.hooks.mu.Unlock()
+	s.onDisconnect = fn
 }
 
-// SetOnError 注册入站帧处理错误回调；fn 为 nil 时取消注册。
+// SetOnError 注册入站帧处理错误回调；须在 ListenAndServe/ServeHTTP 之前调用一次。
 func (s *Server) SetOnError(fn func(*Session, error)) {
-	s.hooks.mu.Lock()
-	s.hooks.onError = fn
-	s.hooks.mu.Unlock()
-}
-
-// fireOnConnect 触发连接建立回调；先复制函数再在锁外执行，避免回调阻塞注册。
-func (s *Server) fireOnConnect(sess *Session) {
-	s.hooks.mu.RLock()
-	fn := s.hooks.onConnect
-	s.hooks.mu.RUnlock()
-	if fn != nil {
-		fn(sess)
-	}
-}
-
-// fireOnDisconnect 触发连接断开回调。
-func (s *Server) fireOnDisconnect(sess *Session, info DisconnectInfo) {
-	s.hooks.mu.RLock()
-	fn := s.hooks.onDisconnect
-	s.hooks.mu.RUnlock()
-	if fn != nil {
-		fn(sess, info)
-	}
-}
-
-// fireOnError 触发入站帧处理错误回调。
-func (s *Server) fireOnError(sess *Session, err error) {
-	s.hooks.mu.RLock()
-	fn := s.hooks.onError
-	s.hooks.mu.RUnlock()
-	if fn != nil {
-		fn(sess, err)
-	}
+	s.onError = fn
 }
 
 // New 创建服务端：先依次应用 Option，再填充默认值并构建组件。
-// 配置错误可通过 ConfigError 获取；生命周期钩子通过 SetOnConnect/SetOnDisconnect/SetOnError 注册。
+// 配置错误可通过 ConfigError 获取；钩子通过 SetOnConnect/SetOnDisconnect/SetOnError 在启动前注册。
 func New(opts ...Option) *Server {
 	var cfg Config
 	for _, opt := range opts {
@@ -298,7 +261,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	s.cfg.Metrics.ConnOpen()
 	s.logger().Infof("ws session %s connected wire=%s format=%s", sess.ID(), wire, format)
-	s.fireOnConnect(sess)
+	if s.onConnect != nil {
+		s.onConnect(sess)
+	}
 	sess.run()
 }
 
