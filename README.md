@@ -128,7 +128,7 @@ _ = b.Publish(server.Target{
 | 示例 | 说明 |
 | --- | --- |
 | [demo/standalone/server](demo/standalone/server/main.go) | 独立进程启动服务端（binary wire + protobuf）：`svc` / `routes`（RouteID 与消息原型）/ `handlers`（注册与适配）/ `logic` 分层，含登录、单向通知、广播推送 |
-| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端（protobuf）：登录请求、单向通知、发起广播、按消息原型接收广播推送 |
+| [demo/standalone/client](demo/standalone/client/main.go) | Go 客户端（protobuf），与服务端一致的 `svc` / `routes`（RouteID 与推送消息原型）/ `handlers`（注册与适配）/ `logic` 分层：登录、单向通知、发起广播、按原型接收推送 |
 | [demo/standalone/api](demo/standalone/api/messages.proto) | 示例 protobuf 消息定义；`messages.pb.go` 已生成并提交 |
 
 重新生成 protobuf 代码：
