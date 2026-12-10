@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"wsKit/consts"
 )
 
 // ---------------------------------------------------------------------------
@@ -29,9 +31,9 @@ const (
 func (w Wire) String() string {
 	switch w {
 	case WireBinary:
-		return "binary"
+		return consts.WireBinary
 	case WireJSON:
-		return "json"
+		return consts.WireJSON
 	default:
 		return fmt.Sprintf("wire(%d)", uint8(w))
 	}
@@ -40,9 +42,9 @@ func (w Wire) String() string {
 // ParseWire 解析配置中的 wire 名称。
 func ParseWire(s string) (Wire, error) {
 	switch s {
-	case "", "binary":
+	case "", consts.WireBinary:
 		return WireBinary, nil
-	case "json":
+	case consts.WireJSON:
 		return WireJSON, nil
 	default:
 		return 0, fmt.Errorf("ws protocol: unknown wire %q", s)
@@ -100,11 +102,11 @@ const (
 func (f Format) String() string {
 	switch f {
 	case FormatJSON:
-		return "json"
+		return consts.FormatJSON
 	case FormatProtobuf:
-		return "protobuf"
+		return consts.FormatProtobuf
 	case FormatBSON:
-		return "bson"
+		return consts.FormatBSON
 	default:
 		return fmt.Sprintf("format(%d)", uint8(f))
 	}
@@ -113,11 +115,11 @@ func (f Format) String() string {
 // ParseFormat 解析配置中的 format 名称。
 func ParseFormat(s string) (Format, error) {
 	switch s {
-	case "", "json":
+	case "", consts.FormatJSON:
 		return FormatJSON, nil
-	case "protobuf", "pb":
+	case consts.FormatProtobuf, "pb":
 		return FormatProtobuf, nil
-	case "bson":
+	case consts.FormatBSON:
 		return FormatBSON, nil
 	default:
 		return 0, fmt.Errorf("%w: unknown format %q", ErrInvalidFlags, s)
@@ -144,15 +146,15 @@ const (
 func (c CodecType) String() string {
 	switch c {
 	case CodecNone:
-		return "none"
+		return consts.CodecNone
 	case CodecFlate:
-		return "flate"
+		return consts.CodecFlate
 	case CodecGzip:
-		return "gzip"
+		return consts.CodecGzip
 	case CodecZstd:
-		return "zstd"
+		return consts.CodecZstd
 	case CodecS2:
-		return "s2"
+		return consts.CodecS2
 	default:
 		return fmt.Sprintf("codec(%d)", uint8(c))
 	}

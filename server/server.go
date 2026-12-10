@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"wsKit"
+	"wsKit/consts"
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
@@ -409,7 +410,7 @@ func (s *Server) codecFor(routeID uint16, size int) protocol.CodecType {
 		mode = policy.Mode
 		enabled = true
 	}
-	if !enabled || mode == "" || mode == "none" {
+	if !enabled || mode == "" || mode == consts.CodecNone {
 		return protocol.CodecNone
 	}
 

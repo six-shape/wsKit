@@ -38,7 +38,7 @@ wsKit/
 完整可运行示例见 [demo/standalone/server](demo/standalone/server/main.go)，按 `svc`（依赖装配）/ `routes`（路由定义：RouteID 与消息原型）/ `handlers`（路由注册与处理器适配）/ `logic`（业务逻辑）分层。核心代码：
 
 ```go
-srv := server.New(server.WithFormat("json"))
+srv := server.New(server.WithFormat(consts.FormatProtobuf))
 srv.ReqRegister(LoginReq{}, handleLogin) // handler 签名见示例
 log.Fatal(srv.ListenAndServe(":8080"))
 ```
@@ -63,7 +63,7 @@ mux.Handle("/ws", srv) // Server 实现了 http.Handler
 ```go
 c, err := wsclient.Dial(ctx,
 	wsclient.WithURL("ws://127.0.0.1:8080/ws"),
-	wsclient.WithFormat("json"),
+	wsclient.WithFormat(consts.FormatProtobuf),
 	wsclient.WithReconnect(true),
 )
 
@@ -144,6 +144,7 @@ _ = b.Publish(server.Target{
 - 分片消息追加 12 字节扩展头（ChunkSize / TotalSize / CRC32）
 - `RouteID < 1000` 由框架保留，业务路由请从 1000 起
 - 响应统一三段式 `code / message / data`，可通过 `WithOkResponse` / `WithErrorResponse` 定制
+- 表中枚举值统一在 `consts` 包定义（如 `consts.WireBinary`、`consts.FormatJSON`、`consts.CodecGzip`），业务侧直接引用常量，避免手写字符串；服务端 `Config` 与客户端 `Options` 均在启动时校验非法值
 
 ## 主要配置
 

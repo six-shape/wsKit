@@ -1,7 +1,10 @@
 // Package svc 装配演示服务的共享依赖（ServiceContext）。
 package svc
 
-import "wsKit/server"
+import (
+	"wsKit/consts"
+	"wsKit/server"
+)
 
 // ServiceContext 业务依赖容器：路由与逻辑层通过它访问服务端实例。
 type ServiceContext struct {
@@ -12,9 +15,9 @@ type ServiceContext struct {
 func NewServiceContext() *ServiceContext {
 	return &ServiceContext{
 		Srv: server.New(
-			server.WithAllowedOrigins("*"), // 仅演示；生产请配置具体域名
-			server.WithWire("binary"),
-			server.WithFormat("json"), // 默认 protobuf
+			server.WithAllowedOrigins("*"),           // 仅演示；生产请配置具体域名
+			server.WithWire(consts.WireBinary),       // 默认 consts.WireBinary
+			server.WithFormat(consts.FormatProtobuf), // 默认 consts.FormatProtobuf
 		),
 	}
 }

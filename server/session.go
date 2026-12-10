@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"wsKit/consts"
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
@@ -412,10 +413,10 @@ func (s *Session) handleFragmentError(msg *protocol.Message, err error) {
 	}
 
 	policy := s.srv.cfg.FragmentDropPolicy
-	if msg.Flags.MsgType == protocol.MsgTypeRequest && policy != "silent" {
+	if msg.Flags.MsgType == protocol.MsgTypeRequest && policy != consts.FragmentDropSilent {
 		s.SendError(msg.RouteID, msg.Seq, code, err.Error())
 	}
-	if policy == "close" || (policy == "error" && msg.Flags.MsgType != protocol.MsgTypeRequest) {
+	if policy == consts.FragmentDropClose || (policy == consts.FragmentDropError && msg.Flags.MsgType != protocol.MsgTypeRequest) {
 		s.Terminate(code, err.Error())
 	}
 }

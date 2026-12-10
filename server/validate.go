@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"wsKit/consts"
 	"wsKit/protocol"
 
 	"github.com/gorilla/websocket"
@@ -33,7 +34,7 @@ func (c Config) Validate() error {
 		return err
 	}
 	switch c.FragmentDropPolicy {
-	case "silent", "error", "close":
+	case consts.FragmentDropSilent, consts.FragmentDropError, consts.FragmentDropClose:
 	default:
 		return fmt.Errorf("ws: unknown FragmentDropPolicy %q (silent|error|close)", c.FragmentDropPolicy)
 	}

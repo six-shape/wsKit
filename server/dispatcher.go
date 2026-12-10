@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"wsKit/consts"
 	"wsKit/protocol"
 )
 
@@ -30,11 +31,11 @@ const (
 func (o Ordering) String() string {
 	switch o {
 	case OrderingGlobal:
-		return "global"
+		return consts.OrderingGlobal
 	case OrderingRoute:
-		return "route"
+		return consts.OrderingRoute
 	case OrderingNone:
-		return "none"
+		return consts.OrderingNone
 	default:
 		return fmt.Sprintf("ordering(%d)", int(o))
 	}
@@ -43,11 +44,11 @@ func (o Ordering) String() string {
 // ParseOrdering 解析配置中的有序级别名称。
 func ParseOrdering(s string) (Ordering, error) {
 	switch s {
-	case "", "global":
+	case "", consts.OrderingGlobal:
 		return OrderingGlobal, nil
-	case "route":
+	case consts.OrderingRoute:
 		return OrderingRoute, nil
-	case "none":
+	case consts.OrderingNone:
 		return OrderingNone, nil
 	default:
 		return OrderingGlobal, fmt.Errorf("ws: unknown ordering %q", s)

@@ -6,35 +6,36 @@ import (
 	"runtime"
 	"time"
 
+	"wsKit/consts"
 	"wsKit/protocol"
 )
 
 // 服务端配置默认值，集中定义便于调整与复用。
 const (
-	DefaultMaxConnections       = 10000            // 最大连接数
-	DefaultReadBufferSize       = 4096             // 读缓冲区大小
-	DefaultWriteBufferSize      = 4096             // 写缓冲区大小
-	DefaultSubProtocol          = "ws.v1"          // 握身子协议
-	DefaultWire                 = "binary"         // 默认 wire
-	DefaultFormat               = "protobuf"       // 默认 payload 格式
-	DefaultHeartbeatInterval    = 30 * time.Second // 心跳间隔
-	DefaultWriteWait            = 10 * time.Second // 单次写超时
-	DefaultMessageTimeout       = 30 * time.Second // 单条消息处理超时
-	DefaultMaxInFlightMessages  = 8                // 在途分片消息上限
-	DefaultFragmentDropPolicy   = "silent"         // 分片异常丢弃策略
-	DefaultMaxDecompressSize    = 128 << 20        // 解压后最大字节数
-	DefaultSendQueueSize        = 256              // 单连接发送队列长度
-	DefaultDispatchQueueSize    = 1024             // 分发队列长度
-	DefaultWorkerPoolFactor     = 2                // worker 数 = CPU × 该系数
-	DefaultOrdering             = "global"         // 默认有序级别
-	DefaultLoginTimeout         = 30 * time.Second // 未登录超时
-	DefaultKickUnauthenticated  = true             // 未登录超时踢出
-	DefaultKickOldOnNew         = true             // 超限踢旧连接
-	DefaultMaxConnsPerUID       = 3                // 单 UID 最大连接数
-	DefaultCompressionMinSize   = 1024             // 压缩触发最小字节数
-	DefaultBroadcastBatchSize   = 100              // 广播每批会话数
-	DefaultBroadcastConcurrency = 4                // 广播并发批次数
-	DefaultBroadcastRatePerSec  = 2000             // 广播每秒批次数
+	DefaultMaxConnections       = 10000                     // 最大连接数
+	DefaultReadBufferSize       = 4096                      // 读缓冲区大小
+	DefaultWriteBufferSize      = 4096                      // 写缓冲区大小
+	DefaultSubProtocol          = consts.SubProtocolV1      // 握身子协议
+	DefaultWire                 = consts.WireBinary         // 默认 wire
+	DefaultFormat               = consts.FormatProtobuf     // 默认 payload 格式
+	DefaultHeartbeatInterval    = 30 * time.Second          // 心跳间隔
+	DefaultWriteWait            = 10 * time.Second          // 单次写超时
+	DefaultMessageTimeout       = 30 * time.Second          // 单条消息处理超时
+	DefaultMaxInFlightMessages  = 8                         // 在途分片消息上限
+	DefaultFragmentDropPolicy   = consts.FragmentDropSilent // 分片异常丢弃策略
+	DefaultMaxDecompressSize    = 128 << 20                 // 解压后最大字节数
+	DefaultSendQueueSize        = 256                       // 单连接发送队列长度
+	DefaultDispatchQueueSize    = 1024                      // 分发队列长度
+	DefaultWorkerPoolFactor     = 2                         // worker 数 = CPU × 该系数
+	DefaultOrdering             = consts.OrderingGlobal     // 默认有序级别
+	DefaultLoginTimeout         = 30 * time.Second          // 未登录超时
+	DefaultKickUnauthenticated  = true                      // 未登录超时踢出
+	DefaultKickOldOnNew         = true                      // 超限踢旧连接
+	DefaultMaxConnsPerUID       = 3                         // 单 UID 最大连接数
+	DefaultCompressionMinSize   = 1024                      // 压缩触发最小字节数
+	DefaultBroadcastBatchSize   = 100                       // 广播每批会话数
+	DefaultBroadcastConcurrency = 4                         // 广播并发批次数
+	DefaultBroadcastRatePerSec  = 2000                      // 广播每秒批次数
 )
 
 // Config 是 WS 服务端配置，与服务端框架无关。

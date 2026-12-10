@@ -10,6 +10,8 @@ import (
 	"io"
 	"sync"
 
+	"wsKit/consts"
+
 	"github.com/klauspost/compress/flate"
 	"github.com/klauspost/compress/s2"
 	"github.com/klauspost/compress/zstd"
@@ -41,7 +43,7 @@ type noneCodec struct{}
 func (noneCodec) ID() int32 { return int32(CodecNone) }
 
 // Name 返回算法名称。
-func (noneCodec) Name() string { return "none" }
+func (noneCodec) Name() string { return consts.CodecNone }
 
 // Compress 原样返回。
 func (noneCodec) Compress(src []byte) ([]byte, error) {
@@ -63,7 +65,7 @@ type flateCodec struct{}
 func (flateCodec) ID() int32 { return int32(CodecFlate) }
 
 // Name 返回算法名称。
-func (flateCodec) Name() string { return "flate" }
+func (flateCodec) Name() string { return consts.CodecFlate }
 
 // Compress 使用默认级别压缩。
 func (flateCodec) Compress(src []byte) ([]byte, error) {
@@ -102,7 +104,7 @@ type gzipCodec struct{}
 func (gzipCodec) ID() int32 { return int32(CodecGzip) }
 
 // Name 返回算法名称。
-func (gzipCodec) Name() string { return "gzip" }
+func (gzipCodec) Name() string { return consts.CodecGzip }
 
 // Compress 使用默认级别压缩。
 func (gzipCodec) Compress(src []byte) ([]byte, error) {
@@ -146,7 +148,7 @@ type zstdCodec struct{}
 func (zstdCodec) ID() int32 { return int32(CodecZstd) }
 
 // Name 返回算法名称。
-func (zstdCodec) Name() string { return "zstd" }
+func (zstdCodec) Name() string { return consts.CodecZstd }
 
 // Compress 使用默认级别压缩。
 func (zstdCodec) Compress(src []byte) ([]byte, error) {
@@ -221,7 +223,7 @@ type s2Codec struct{}
 func (s2Codec) ID() int32 { return int32(CodecS2) }
 
 // Name 返回算法名称。
-func (s2Codec) Name() string { return "s2" }
+func (s2Codec) Name() string { return consts.CodecS2 }
 
 // Compress 使用 s2 压缩。
 func (s2Codec) Compress(src []byte) ([]byte, error) {
@@ -326,7 +328,7 @@ func CodecByName(name string) Codec {
 
 // HasCodec 判断名称是否已注册（none 恒为 true）。
 func HasCodec(name string) bool {
-	if name == "" || name == "none" {
+	if name == "" || name == consts.CodecNone {
 		return true
 	}
 	return CodecByName(name) != nil
@@ -334,7 +336,7 @@ func HasCodec(name string) bool {
 
 // CodecTypeFor 把 Codec 名称映射为 Flags.Codec 取值；未知名称回退 none。
 func CodecTypeFor(name string) (CodecType, bool) {
-	if name == "" || name == "none" {
+	if name == "" || name == consts.CodecNone {
 		return CodecNone, true
 	}
 	c := CodecByName(name)
